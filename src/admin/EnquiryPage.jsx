@@ -209,7 +209,8 @@ export default function EnquiryPage() {
       .then((d) => setRows((d.records || []).map((r) => ({ ...r.data, _id: r.id, _created: r.created_at }))))
       .catch(() => setRows([]));
   };
-  useEffect(() => { load(); api.listUsers().then((d) => setUsers((d.users || d.records || []).filter((u) => (u.role || u.data?.role) !== "Admin"))).catch(() => {}); }, []);
+  /* Admin is kept in the list now — enquiries can be assigned to an admin too. */
+  useEffect(() => { load(); api.listUsers().then((d) => setUsers(d.users || d.records || [])).catch(() => {}); }, []);
 
   /* auto-sync IndiaMart leads once per hour when admin opens Enquiry */
   useEffect(() => {

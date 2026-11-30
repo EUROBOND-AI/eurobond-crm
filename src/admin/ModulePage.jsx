@@ -19,13 +19,19 @@ const CASCADE_MODS = ["enquiry", "quotation", "projectProjection", "exportProjec
 /* #13 — Project Projection bulk import/export. The contact categories are the
    same six every sheet uses; Specs sheets carry two extra columns up front. */
 const PPJ_CONTACT_COLS = ["Architect", "Builder", "Fabricator", "Contractor", "Facade Consultant", "End User"];
+/* Each party is now FIVE separate, easy-to-fill columns instead of one
+   "Firm (person number)" cell packed into brackets, e.g. Architect |
+   Architect Contact Person | Architect Designation | Architect Contact Number |
+   Architect Email. The importer still understands the old bracket cell too. */
+const PPJ_CONTACT_SUB = ["", " Contact Person", " Designation", " Contact Number", " Email"];
+const ppjContactCols = () => PPJ_CONTACT_COLS.flatMap((c) => PPJ_CONTACT_SUB.map((s) => c + s));
 /* #13 — Created By / Spec Person / Sales Person are entered as EMP CODE; on import
    each is resolved to the person's name. Sales sheet: Created By IS the sales
    person, so no separate "Sales Person" column; it carries a "Spec Person" code.
    Specs sheet: Created By IS the spec person, so no "Spec Person" column; it
    carries a "Sales Person" code. */
-const PPJ_SALES_HEAD = ["Visit Date", "Created By (EMP Code)", "Project Name", "Type", "City", ...PPJ_CONTACT_COLS, "Products", "Approval", "Expected", "Spec Person (EMP Code)", "Help / Work", "Sq.Mtr", "Sales", "Remark", "Status"];
-const PPJ_SPECS_HEAD = ["Visit Date", "Category", "Category Firm", "Created By (EMP Code)", "Project Name", "Type", "City", ...PPJ_CONTACT_COLS, "Products", "Approval", "Expected", "Sales Person (EMP Code)", "Help / Work", "Sq.Mtr", "Sales", "Remark", "Status"];
+const PPJ_SALES_HEAD = ["Visit Date", "Created By (EMP Code)", "Project Name", "Type", "City", ...ppjContactCols(), "Products", "Approval", "Expected", "Spec Person (EMP Code)", "Help / Work", "Sq.Mtr", "Sales", "Remark", "Status"];
+const PPJ_SPECS_HEAD = ["Visit Date", "Category", "Category Firm", "Created By (EMP Code)", "Project Name", "Type", "City", ...ppjContactCols(), "Products", "Approval", "Expected", "Sales Person (EMP Code)", "Help / Work", "Sq.Mtr", "Sales", "Remark", "Status"];
 
 /* an EMP code (or a name already) -> the person's name */
 function ppjName(val, users) {
@@ -71,7 +77,21 @@ function ppjParseProducts(cell) {
 function ppjRowToRecord(obj, isSpec, users) {
   const g = (k) => String(obj[k] ?? "").trim();
   const contacts = [];
-  for (const c of PPJ_CONTACT_COLS) { const ct = ppjParseContact(obj[c], c); if (ct) contacts.push(ct); }
+  for (const c of PPJ_CONTACT_COLS) {
+    const firm = g(c);
+    const person = g(c + " Contact Person");
+    const designation = g(c + " Designation");
+    const number = g(c + " Contact Number").replace(/[^\d+]/g, "");
+    const email = g(c + " Email");
+    if (person || designation || number || email) {
+      /* new format — five separate columns */
+      contacts.push({ category: c, firmName: firm, people: [{ person, designation, number, email }] });
+    } else if (firm) {
+      /* old format — one "Firm (person number)" bracket cell */
+      const ct = ppjParseContact(firm, c);
+      if (ct) contacts.push(ct);
+    }
+  }
   /* Created By is the sales person on a Sales sheet and the spec person on a
      Specs sheet; the other role comes from its own EMP-code column. */
   const createdBy = ppjName(g("Created By (EMP Code)") || g("Created By"), users);
@@ -541,14 +561,21 @@ export default function ModulePage({ cfgKey }) {
     if (cfgKey === "projectProjection") {
       /* Created By / Spec Person / Sales Person are EMP codes — the importer turns
          them into names, so a typo in a name can never land the row on the wrong person. */
-      const salesSample = ["2026-11-04", "EMP001", "Sample Commercial Tower", "Commercial", "MG Road, Bengaluru 560001",
-        "ABC Architects (Mr Rao 9876543210)", "", "XYZ Fabrication (Mr Shaikh 9811122233)", "", "", "",
-        "3MM RUBY x350 + 4MM PLATINIUM", "Approved", "Dec-26", "EMP045", "Running", "350", "500000", "Follow up next week", "Running"];
-      const specsSample = ["2026-11-04", "Architect", "ABC Architects", "EMP045", "Sample Commercial Tower", "Commercial", "MG Road, Bengaluru 560001",
-        "ABC Architects (Mr Rao 9876543210)", "", "XYZ Fabrication (Mr Shaikh 9811122233)", "", "", "",
-        "3MM RUBY x350", "Approved", "Dec-26", "EMP001", "Work Done", "350", "", "In specs", "Running"];
-      dl("project-projection-SALES-format.csv", [PPJ_SALES_HEAD, salesSample]);
-      setTimeout(() => dl("project-projection-SPECS-format.csv", [PPJ_SPECS_HEAD, specsSample]), 400);
+      /* one sample value per header name — emitted in each sheet's header order,
+         so the separate contact columns line up automatically. */
+      const S = {
+        "Visit Date": "2026-11-04", "Created By (EMP Code)": "EMP001", "Project Name": "Sample Commercial Tower",
+        "Type": "Commercial", "City": "MG Road, Bengaluru 560001",
+        "Architect": "ABC Architects", "Architect Contact Person": "Mr Rao", "Architect Designation": "Principal Architect", "Architect Contact Number": "9876543210", "Architect Email": "rao@abcarch.com",
+        "Fabricator": "XYZ Fabrication", "Fabricator Contact Person": "Mr Shaikh", "Fabricator Contact Number": "9811122233",
+        "Products": "3MM RUBY x350 + 4MM PLATINIUM", "Approval": "Approved", "Expected": "Dec-26",
+        "Spec Person (EMP Code)": "EMP045", "Sales Person (EMP Code)": "EMP045", "Help / Work": "Running",
+        "Sq.Mtr": "350", "Sales": "500000", "Remark": "Follow up next week", "Status": "Running",
+        "Category": "Architect", "Category Firm": "ABC Architects",
+      };
+      const sampleFor = (head) => head.map((h) => S[h] ?? "");
+      dl("project-projection-SALES-format.csv", [PPJ_SALES_HEAD, sampleFor(PPJ_SALES_HEAD)]);
+      setTimeout(() => dl("project-projection-SPECS-format.csv", [PPJ_SPECS_HEAD, sampleFor(PPJ_SPECS_HEAD)]), 400);
       return;
     }
     /* Targets — two templates (Sales & Specs). Name + HOD resolve from Emp Code on import. */
@@ -580,10 +607,23 @@ export default function ModulePage({ cfgKey }) {
 
   const importCsv = () => {
     const inp = document.createElement("input");
-    inp.type = "file"; inp.accept = ".csv";
+    inp.type = "file"; inp.accept = ".csv,.xlsx,.xls";
     inp.onchange = async () => {
       const file = inp.files[0]; if (!file) return;
-      const text = await file.text();
+      /* Accept Excel (.xlsx/.xls) as well as CSV — people fill the template in
+         Excel and save it back as .xlsx, which used to upload as binary garbage so
+         every row failed with "Created By (EMP Code) is blank". We convert the
+         first sheet to CSV text and feed it through the same parser. */
+      let text;
+      const nm = String(file.name || "").toLowerCase();
+      if (nm.endsWith(".xlsx") || nm.endsWith(".xls")) {
+        const XLSX = await import("xlsx");
+        const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        text = XLSX.utils.sheet_to_csv(ws);
+      } else {
+        text = await file.text();
+      }
       const [headLine, ...dataLines] = text.split(/\r?\n/).filter(Boolean);
       /* proper CSV field parser — handles quoted commas AND consecutive empty
          cells (",,,"). The old regex collapsed runs of empty cells, which
