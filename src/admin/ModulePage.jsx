@@ -1501,7 +1501,30 @@ function AdminProjectView({ rec, onClose }) {
      note in the chat modal; a real photo only, never a stripped placeholder */
   const [showPics, setShowPics] = useState(false);
   const real = (u) => u && String(u) !== "__heavy__";
-  const picCount = (real(d.photo) ? 1 : 0) + (d.followups || []).filter((f) => real(f.photo)).length;
+  /* every attachment on the project itself — the single `photo`, the `doc`, and
+     the full `photos` array the app now sends when several are attached. Only
+     the first used to show; the rest were dropped. Duplicates removed. */
+  const atts = [d.photo, d.doc, ...(Array.isArray(d.photos) ? d.photos : []), ...(Array.isArray(d.attachments) ? d.attachments : [])]
+    .filter(real).filter((u, i, a) => a.indexOf(u) === i);
+  /* a data: URL won't open inside an iframe in Chrome, so turn it into a Blob
+     URL; a normal http(s) URL keeps the iframe view */
+  const openAtt = (u) => {
+    try {
+      const s = String(u);
+      if (/^data:/i.test(s)) {
+        const comma = s.indexOf(",");
+        const mime = (s.slice(5, comma).split(";")[0]) || "application/octet-stream";
+        const bin = atob(s.slice(comma + 1));
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        window.open(URL.createObjectURL(new Blob([arr], { type: mime })), "_blank");
+        return;
+      }
+      const w = window.open();
+      if (w) w.document.write(`<iframe src="${s}" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>`);
+    } catch { /* popup blocked */ }
+  };
+  const picCount = atts.length + (d.followups || []).filter((f) => real(f.photo)).length;
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(10,16,40,.5)", zIndex: 9999, display: "grid", placeItems: "center", padding: 18 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, maxWidth: 560, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: 22 }}>
@@ -1567,7 +1590,19 @@ function AdminProjectView({ rec, onClose }) {
           </div>
         ))}
 
-        {showPics && real(d.photo) && <><h4 style={{ margin: "14px 0 6px" }}>Photo</h4><img src={d.photo} alt="" loading="lazy" style={{ maxWidth: "100%", borderRadius: 10 }} /></>}
+        {showPics && atts.length > 0 && (
+          <>
+            <h4 style={{ margin: "14px 0 6px" }}>Photo{atts.length > 1 ? `s (${atts.length})` : ""}</h4>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {atts.map((u, i) => (
+                /^data:application\/pdf/i.test(String(u)) || /\.pdf($|\?)/i.test(String(u))
+                  ? <button key={i} className="btn btn-soft" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => openAtt(u)}>📄 PDF {i + 1}</button>
+                  : <img key={i} src={u} alt={`Attachment ${i + 1}`} loading="lazy" onClick={() => openAtt(u)}
+                      style={{ width: 150, maxWidth: "100%", borderRadius: 10, cursor: "pointer" }} />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

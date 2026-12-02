@@ -383,6 +383,39 @@ function geoShare(lat, lng, address) {
   }, 2500);
 }
 
+/* The most accurate fix we can get in a short window.
+
+   getCurrentPosition hands back whatever is ready first, which on Android is
+   usually the coarse network/cell fix (accuracy a few hundred metres to a few
+   kilometres). That makes the reverse-geocoded address vague — a bare locality,
+   not the street you are standing on — and it throws Near By off by the same
+   distance. Here we watch the position for a few seconds and keep the reading
+   with the smallest accuracy radius, resolving early once a sharp GPS fix
+   (<= wantAccuracy metres) arrives. The caller gets the best point available. */
+function getBestPosition({ timeout = 12000, wantAccuracy = 30 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error("no geolocation")); return; }
+    let best = null, finished = false, watchId = null;
+    const stop = () => {
+      if (finished) return; finished = true;
+      if (watchId != null) { try { navigator.geolocation.clearWatch(watchId); } catch {} }
+      clearTimeout(timer);
+      if (best) resolve(best); else reject(new Error("no fix"));
+    };
+    const timer = setTimeout(stop, timeout);
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
+          if (best.coords.accuracy <= wantAccuracy) stop();
+        },
+        (err) => { if (!best) { finished = true; clearTimeout(timer); if (watchId != null) { try { navigator.geolocation.clearWatch(watchId); } catch {} } reject(err); } },
+        { enableHighAccuracy: true, timeout, maximumAge: 0 }
+      );
+    } catch (e) { clearTimeout(timer); reject(e); }
+  });
+}
+
 async function placeName(lat, lng) {
   const key = lat.toFixed(4) + "," + lng.toFixed(4);
   if (geoCache[key]) return geoCache[key];
@@ -398,8 +431,12 @@ async function placeName(lat, lng) {
         const road = [a.house_number, a.road || a.pedestrian || a.footway].filter(Boolean).join(" ");
         const locality = [a.neighbourhood, a.suburb, a.quarter, a.residential, a.city_district].filter((x, i, arr) => x && arr.indexOf(x) === i);
         const parts = [place, road, ...locality, a.city || a.town || a.village, a.state].filter(Boolean);
-        name = (parts.join(", ") + (a.postcode ? " " + a.postcode : "")).trim();
-        if (!name && j.display_name) name = j.display_name.replace(/, India$/, "");
+        const built = (parts.join(", ") + (a.postcode ? " " + a.postcode : "")).trim();
+        /* the full line reads completely and the same way across the country
+           (e.g. "Bogadi Road, Bogadi, Mysuru, Karnataka 570001"), so prefer it;
+           fall back to our shortened version only if it is missing */
+        const disp = j.display_name ? j.display_name.replace(/,\s*India\s*$/, "") : "";
+        name = disp || built;
       }
     }
   } catch {}
@@ -3001,12 +3038,15 @@ function FieldFollowUpNew({ add, editData }) {
 
   /* Read where we are and fill the address in. Runs once when adding a new
      customer, and on demand from the button when editing one. */
-  const captureAddress = () => {
+  const captureAddress = async () => {
     if (!navigator.geolocation) { alert("Location is not available on this device."); return; }
     setLocBusy(true);
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      const la = pos.coords.latitude, ln = pos.coords.longitude;
-      setF((x) => ({ ...x, lat: la, lng: ln }));
+    let pos;
+    try { pos = await getBestPosition({ timeout: 15000, wantAccuracy: 30 }); }
+    catch { setLocBusy(false); return; }
+    const la = pos.coords.latitude, ln = pos.coords.longitude, acc = Math.round(pos.coords.accuracy || 0);
+    setF((x) => ({ ...x, lat: la, lng: ln, accuracy: acc }));
+    {
       try {
         let addr = "";
         /* 1) Nominatim — full street/road/house number detail */
@@ -3056,7 +3096,7 @@ function FieldFollowUpNew({ add, editData }) {
         setF((x) => ({ ...x, address: `${la.toFixed(5)}, ${ln.toFixed(5)}` }));
       }
       setLocBusy(false);
-    }, () => setLocBusy(false), { enableHighAccuracy: true, timeout: 15000 });
+    }
   };
   useEffect(() => {
     if (ed) { setLocBusy(false); return; }   // editing: keep the saved address
@@ -3171,6 +3211,11 @@ function FieldFollowUpNew({ add, editData }) {
         <div style={{ ...inp, background: "#f1f4fb", border: "1.5px solid #d7dcef", borderRadius: 10, padding: "10px 12px", fontSize: 13, color: locBusy ? "var(--muted)" : "#33406b", minHeight: 42 }}>
           {locBusy ? "📍 Getting your location…" : (f.address ? `📍 ${f.address}` : "⚠️ Location unavailable — turn on GPS")}
         </div>
+        {(f.lat || f.lng) ? (
+          <div style={{ fontSize: 11.5, color: "var(--muted)", margin: "4px 2px 8px", fontWeight: 600 }}>
+            🧭 {Number(f.lat).toFixed(6)}, {Number(f.lng).toFixed(6)}{f.accuracy ? ` · ±${f.accuracy} m` : ""}
+          </div>
+        ) : null}
         {/* correct the address by hand when the card or GPS got it wrong */}
         <input value={f.address || ""} onChange={(e) => setF({ ...f, address: e.target.value })}
           onBlur={(e) => { if (e.target.value.trim()) geocodeAddressToForm(e.target.value); }}
@@ -3341,7 +3386,14 @@ function FieldProjectList() {
               {(r.followups || []).length > 0 && <span style={{ marginLeft: 6, color: "var(--accent)", fontWeight: 700 }}>· {(r.followups || []).length} entries</span>}
             </div>
             <div style={{ display: "flex", gap: 7, marginTop: 10, flexWrap: "wrap" }}>
-              <button onClick={() => setViewRec(r)} style={pBtn("#3949ab")}>👁 View</button>
+              <button onClick={async () => {
+                /* open View with the FULL record. The list row trims heavy
+                   content (several attachments become a "__heavy__" marker) to
+                   stay fast, so showing that row directly left the attachments
+                   blank — the same reason Edit re-fetches below. */
+                try { const d = await api.get("projectProjection", r._id); setViewRec({ _id: d.record.id, ...d.record.data }); }
+                catch { setViewRec(r); }
+              }} style={pBtn("#3949ab")}>👁 View</button>
               <button onClick={async () => {
                 /* open the edit with the FULL record — the list row can have its
                    contacts/products trimmed (heavy rows), and editing from that
@@ -3399,7 +3451,7 @@ function ProjectView({ rec, onClose, mod = "projectProjection" }) {
             the person out to the browser. */}
         {(() => {
           const atts = [rec.photo, rec.doc, ...(Array.isArray(rec.photos) ? rec.photos : []), ...(Array.isArray(rec.attachments) ? rec.attachments : [])]
-            .filter(Boolean)
+            .filter(Boolean).filter((u) => String(u) !== "__heavy__")
             .filter((u, i, a) => a.indexOf(u) === i);
           if (!atts.length) return null;
           return (
@@ -4189,18 +4241,19 @@ function FieldProjectNew() {
   /* reading and shrinking a few files takes a moment — say so, or it looks
      like nothing happened */
   const [attBusy, setAttBusy] = useState(false);
-  const captureProjectAddress = () => {
+  const captureProjectAddress = async () => {
     if (!navigator.geolocation) { alert("Location is not available on this device."); return; }
     setProjLocBusy(true);
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      const la = pos.coords.latitude, ln = pos.coords.longitude;
-      setF((x) => ({ ...x, lat: la, lng: ln }));
-      try {
-        const addr = await placeName(la, ln);
-        if (addr) setF((x) => ({ ...x, address: addr, city: x.city || addr }));
-      } catch {}
-      setProjLocBusy(false);
-    }, () => setProjLocBusy(false), { enableHighAccuracy: true, timeout: 15000 });
+    let pos;
+    try { pos = await getBestPosition({ timeout: 15000, wantAccuracy: 30 }); }
+    catch { setProjLocBusy(false); return; }
+    const la = pos.coords.latitude, ln = pos.coords.longitude, acc = Math.round(pos.coords.accuracy || 0);
+    setF((x) => ({ ...x, lat: la, lng: ln, accuracy: acc }));
+    try {
+      const addr = await placeName(la, ln);
+      if (addr && addr !== "—") setF((x) => ({ ...x, address: addr, city: x.city || addr }));
+    } catch {}
+    setProjLocBusy(false);
   };
   useEffect(() => { if (!ed && !f.address) captureProjectAddress(); /* eslint-disable-next-line */ }, []);
 
@@ -4273,6 +4326,11 @@ function FieldProjectNew() {
           padding: "10px 12px", fontSize: 13, color: projLocBusy ? "var(--muted)" : "#33406b", minHeight: 42 }}>
           {projLocBusy ? "📍 Getting your location…" : (f.address ? `📍 ${f.address}` : "⚠️ Location unavailable — turn on GPS")}
         </div>
+        {(f.lat || f.lng) ? (
+          <div style={{ fontSize: 11.5, color: "var(--muted)", margin: "4px 2px 8px", fontWeight: 600 }}>
+            🧭 {Number(f.lat).toFixed(6)}, {Number(f.lng).toFixed(6)}{f.accuracy ? ` · ±${f.accuracy} m` : ""}
+          </div>
+        ) : null}
         <input value={f.address || ""} onChange={(e) => set("address", e.target.value)}
           placeholder="Type or correct the address" style={{ ...inp, marginBottom: 8 }} />
         <button type="button" onClick={captureProjectAddress} disabled={projLocBusy}
@@ -5766,7 +5824,11 @@ function FieldSpecThreadList({ mod }) {
               {r.city ? " · " + r.city : ""}
             </div>
             <div style={{ display: "flex", gap: 7, marginTop: 10, flexWrap: "wrap" }}>
-              <button onClick={() => setViewRec(r)} style={pBtn("#3949ab")}>👁 View</button>
+              <button onClick={async () => {
+                /* full record so several attachments don't come back blank */
+                try { const d = await api.get(mod, r._id); setViewRec({ _id: d.record.id, ...d.record.data }); }
+                catch { setViewRec(r); }
+              }} style={pBtn("#3949ab")}>👁 View</button>
               {iAmReceiver && <button onClick={() => setReplyRec(r)} style={pBtn("#1f9d55")}>💬 Reply</button>}
               {iAmReceiver && <button onClick={() => setRementRec(r)} style={pBtn("#8854d0")}>🔁 Remention</button>}
             </div>
