@@ -98,9 +98,8 @@ export default function ProductsPage() {
   const [tab, setTab] = useState("acp");
   return (
     <div>
-      <PageHead crumb="Master" title="Products Master" />
-      {/* the action buttons sit at the very top (rendered inside each tab),
-          and the category switcher is the box just below them */}
+      {/* each tab renders the page header with the Add / Download / Import
+          buttons in it (top-right), and the category switcher just below */}
       {tab === "acp" ? <AcpProductsTab tab={tab} setTab={setTab} /> : <RecordMasterTab cat={CATS[tab]} key={tab} tab={tab} setTab={setTab} />}
     </div>
   );
@@ -207,25 +206,28 @@ function AcpProductsTab({ tab, setTab }) {
     setBusy(false);
   };
 
+  const toolbar = (
+    <>
+      <button className="btn btn-primary" onClick={() => setAddOpen(true)}><Package size={14} /> Add Product</button>
+      <button className="btn btn-ghost" onClick={() => {
+        const csv = [
+          ["Product Name (Grade Name)", "Colour Code", "Colour", "Grade Code", "Thickness", "Standard Price (per Sq.Ft)"],
+          ["4MM PLATINIUM", "ER 501", "Brush Silver", "3BRB", "0.50 AL + 3.00 LDPE CORE + 0.50 AL", "150"],
+          ["4MM ECONOMY", "ER 107", "Red", "2RED", "0.30 AL + 3.00 LDPE CORE + 0.30 AL", "120"],
+        ].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+        a.download = "acp-products-format.csv"; a.click();
+      }}><Upload size={14} /> Download Format</button>
+      <label className="btn btn-soft" style={{ cursor: "pointer" }}>
+        <Upload size={14} /> {busy ? "Importing…" : "Import CSV"}
+        <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
+      </label>
+    </>
+  );
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", marginBottom: 14 }}>
-        <button className="btn btn-primary" onClick={() => setAddOpen(true)}><Package size={14} /> Add Product</button>
-        <button className="btn btn-ghost" onClick={() => {
-          const csv = [
-            ["Product Name (Grade Name)", "Colour Code", "Colour", "Grade Code", "Thickness", "Standard Price (per Sq.Ft)"],
-            ["4MM PLATINIUM", "ER 501", "Brush Silver", "3BRB", "0.50 AL + 3.00 LDPE CORE + 0.50 AL", "150"],
-            ["4MM ECONOMY", "ER 107", "Red", "2RED", "0.30 AL + 3.00 LDPE CORE + 0.30 AL", "120"],
-          ].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-          a.download = "acp-products-format.csv"; a.click();
-        }}><Upload size={14} /> Download Format</button>
-        <label className="btn btn-soft" style={{ cursor: "pointer" }}>
-          <Upload size={14} /> {busy ? "Importing…" : "Import CSV"}
-          <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
-        </label>
-      </div>
+      <PageHead crumb="Master" title="Products Master" actions={toolbar} />
 
       <CategoryTabs tab={tab} setTab={setTab} />
 
@@ -433,16 +435,19 @@ function RecordMasterTab({ cat, tab, setTab }) {
   };
 
   const nameLabel = cat.nameField.label;       // e.g. "Product Code" / "Shape Code"
+  const toolbar = (
+    <>
+      <button className="btn btn-primary" onClick={() => setAddOpen(true)}><Package size={14} /> Add {cat.label.replace(/s$/, "")}</button>
+      <button className="btn btn-ghost" onClick={downloadFormat}><Upload size={14} /> Download Format</button>
+      <label className="btn btn-soft" style={{ cursor: "pointer" }}>
+        <Upload size={14} /> {busy ? "Importing…" : "Import CSV"}
+        <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
+      </label>
+    </>
+  );
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", marginBottom: 14 }}>
-        <button className="btn btn-primary" onClick={() => setAddOpen(true)}><Package size={14} /> Add {cat.label.replace(/s$/, "")}</button>
-        <button className="btn btn-ghost" onClick={downloadFormat}><Upload size={14} /> Download Format</button>
-        <label className="btn btn-soft" style={{ cursor: "pointer" }}>
-          <Upload size={14} /> {busy ? "Importing…" : "Import CSV"}
-          <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
-        </label>
-      </div>
+      <PageHead crumb="Master" title="Products Master" actions={toolbar} />
 
       <CategoryTabs tab={tab} setTab={setTab} />
 

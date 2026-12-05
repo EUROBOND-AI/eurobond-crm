@@ -8039,9 +8039,10 @@ function FieldQuotationNew({ prefill }) {
                   style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13, background: "#eef1f8", color: "#33406b", fontWeight: 700 }} />
               </>
             )}
-            <label style={{ fontSize: 12 }}>Rate (per sq ft ₹)</label>
+            <label style={{ fontSize: 12 }}>{rc === "Fins" ? "Running Feet (₹)" : "Rate (per sq ft ₹)"}</label>
             <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />
-            {r.rate && (
+            {/* Fins is a flat Running-Feet amount — no per-Sq.Mtr conversion */}
+            {r.rate && rc !== "Fins" && (
               <div style={{ fontSize: 11.5, color: "#1f7a44", marginTop: 6, fontWeight: 700 }}>
                 = ₹{(Number(r.rate) * 10.764).toFixed(2)} / sq.mtr <span style={{ color: "var(--muted)", fontWeight: 500 }}>(auto — Rate × 10.764)</span>
               </div>
@@ -8084,9 +8085,11 @@ function FieldQuotationNew({ prefill }) {
             try {
               const items = rows.filter((r) => r.rate).map((r) => {
                 const rc = r.category || "ACP";
-                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc, ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) };
+                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc };
                 if (rc !== "ACP" && r.measure) base.measure = r.measure;   // Width (Louvers) / Size (Fins, Shapes)
-                return base;   // every category carries a per-Sq.Mtr rate now
+                if (rc === "Fins") base.fins = true;                        // flat Running-Feet amount, no Sq.Mtr/Sq.Ft split
+                else base.ratePerSqm = +(Number(r.rate) * 10.764).toFixed(2);
+                return base;
               });
               if (ed) {
                 /* EDIT — number increment: EP/08/160/26-27 -> .1 -> .2 */
