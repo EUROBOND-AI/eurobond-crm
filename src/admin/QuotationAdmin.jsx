@@ -777,6 +777,22 @@ function qItems(q) {
   return [{ grade: q.grade, colour: q.colour, colourCode: q.colourCode, thickness: q.thickness, rate: q.rate, ratePerSqm: q.ratePerSqm }];
 }
 
+/* The quotation's lines split into their product categories, each kept as its
+   own box on the PDF with its heading. A line with no category is ACP (that is
+   what every quotation held before categories existed), so an all-ACP
+   quotation is simply one box titled "ACP Products". Order follows the first
+   time each category appears. */
+const CAT_LABEL = { ACP: "ACP Products", Louvers: "Louvers", Fins: "Fins", Shapes: "Shapes" };
+function catGroups(items) {
+  const order = [], map = {};
+  (items || []).forEach((it) => {
+    const c = it.category || "ACP";
+    if (!map[c]) { map[c] = []; order.push(c); }
+    map[c].push(it);
+  });
+  return order.map((c) => ({ category: c, label: CAT_LABEL[c] || c, items: map[c] }));
+}
+
 /* The person the quotation is addressed to, as three labelled lines.
 
    It used to run along one line with the number and the address in brackets,
@@ -799,13 +815,23 @@ function attnBlock(q, mt = 12) {
 function quotePageHtml(q) {
   const items = qItems(q);
   const tc = q.tc || {};
-  const rowsHtml = items.map((it, i) => `<tr>
-    <td style="text-align:center;border:1px solid #999;padding:7px;width:8%">${i + 1}</td>
-    <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
-    <td style="text-align:center;border:1px solid #999;padding:7px;width:22%">${colourCell(it)}</td>
-    <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
-    <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${rate2(it.rate)}</td>
-  </tr>`).join("");
+  /* one box (table) per category, each with its own heading */
+  const tablesHtml = catGroups(items).map((g) => {
+    const rowsHtml = g.items.map((it, i) => `<tr>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:8%">${i + 1}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:22%">${colourCell(it)}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${rate2(it.rate)}</td>
+    </tr>`).join("");
+    return `<div style="font-weight:bold;margin:12px 0 4px">${g.label}</div>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 6px;font-family:Arial;font-size:13px;color:#1a1a1a">
+      <thead><tr style="background:#f0f0f0">
+        <th style="border:1px solid #999;padding:7px">Sr.No</th><th style="border:1px solid #999;padding:7px">Description</th>
+        <th style="border:1px solid #999;padding:7px">Color Code/Series</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Ft (INR)</th>
+      </tr></thead><tbody>${rowsHtml}</tbody>
+    </table>`;
+  }).join("");
   return `<div class="page" style="position:relative;width:794px;min-height:1123px;padding:158px 68px 128px;font-family:Arial;font-size:13px;color:#1a1a1a;box-sizing:border-box;background-image:url('${LETTERHEAD}');background-size:794px 1123px;background-repeat:no-repeat">
     <div style="display:flex;justify-content:space-between"><b>DATE: ${q.createdAt || new Date().toLocaleDateString("en-GB")}</b><b>${q.quoteNo || q.id}</b></div>
     <!-- the firm, not the person: "To," addresses the company, and the person
@@ -815,12 +841,7 @@ function quotePageHtml(q) {
     ${attnBlock(q)}
     <div style="margin-top:6px"><b>Sub :-Quotation For Eurobond</b></div>
     <p>Sir,<br>In reference to the discussion held with you regarding the said subject, we are pleased to quote our most preferred rates & other terms and conditions for the same as follows.</p>
-    <table style="width:100%;border-collapse:collapse;margin:12px 0;font-family:Arial;font-size:13px;color:#1a1a1a">
-      <thead><tr style="background:#f0f0f0">
-        <th style="border:1px solid #999;padding:7px">Sr.No</th><th style="border:1px solid #999;padding:7px">Description</th>
-        <th style="border:1px solid #999;padding:7px">Color Code/Series</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Ft (INR)</th>
-      </tr></thead><tbody>${rowsHtml}</tbody>
-    </table>
+    <div style="margin:12px 0">${tablesHtml}</div>
     <h3 style="margin:6px 0">Terms & Conditions:-</h3>
     <div>Taxes : ${tc.taxes || ""}</div><div>Freight : ${tc.freight || ""}</div>
     <div>Delivery Time : ${tc.delivery || ""}</div><div>Payment : ${tc.payment || ""}</div>
@@ -836,13 +857,22 @@ function quotePageHtml(q) {
 function quoteHtml(q) {
   const items = qItems(q);
   const tc = q.tc || {};
-  const rowsHtml = items.map((it, i) => `<tr>
-    <td style="text-align:center;border:1px solid #999;padding:8px">${i + 1}</td>
-    <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
-    <td style="text-align:center;border:1px solid #999;padding:8px">${colourCell(it)}</td>
-    <td style="text-align:center;border:1px solid #999;padding:8px">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
-    <td style="text-align:center;border:1px solid #999;padding:8px">${rate2(it.rate)}</td>
-  </tr>`).join("");
+  const tablesHtml = catGroups(items).map((g) => {
+    const rowsHtml = g.items.map((it, i) => `<tr>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${i + 1}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${colourCell(it)}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${rate2(it.rate)}</td>
+    </tr>`).join("");
+    return `<div style="font-weight:bold;margin:12px 0 4px">${g.label}</div>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 6px;font-family:Arial;font-size:13px;color:#1a1a1a">
+      <thead><tr style="background:#f0f0f0">
+        <th style="border:1px solid #999;padding:8px">Sr.No</th><th style="border:1px solid #999;padding:8px">Description</th>
+        <th style="border:1px solid #999;padding:8px">Color Code/Series</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Ft (INR)</th>
+      </tr></thead><tbody>${rowsHtml}</tbody>
+    </table>`;
+  }).join("");
   return `<html><head><meta charset="utf-8"><title>${q.quoteNo || q.id}</title></head>
   <body style="font-family:Arial;color:#1a1a1a;font-size:13px;max-width:800px;margin:auto;padding:20px">
     <div style="text-align:center;margin-bottom:16px"><img src="https://crm.eurobond.co.in/eurobond-logo.png" style="height:44px" alt="EUROBOND"/></div>
@@ -854,12 +884,7 @@ function quoteHtml(q) {
     ${attnBlock(q)}
     <div style="margin-top:6px"><b>Sub :-Quotation For Eurobond</b></div>
     <p>Sir,<br>In reference to the discussion held with you regarding the said subject, we are pleased to quote our most preferred rates & other terms and conditions for the same as follows.</p>
-    <table style="width:100%;border-collapse:collapse;margin:12px 0;font-family:Arial;font-size:13px;color:#1a1a1a">
-      <thead><tr style="background:#f0f0f0">
-        <th style="border:1px solid #999;padding:8px">Sr.No</th><th style="border:1px solid #999;padding:8px">Description</th>
-        <th style="border:1px solid #999;padding:8px">Color Code/Series</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Ft (INR)</th>
-      </tr></thead><tbody>${rowsHtml}</tbody>
-    </table>
+    <div style="margin:12px 0">${tablesHtml}</div>
     <h3>Terms & Conditions:-</h3>
     <div>Taxes : ${tc.taxes || ""}</div><div>Freight : ${tc.freight || ""}</div>
     <div>Delivery Time : ${tc.delivery || ""}</div><div>Payment : ${tc.payment || ""}</div>
@@ -874,19 +899,26 @@ function quoteHtml(q) {
 /* Company-format PDF (print window) — EP/08/160/26-27 numbering, letterhead style */
 function downloadQuotePdf(q) {
   const items = qItems(q);
-  /* a Running-Feet quotation (every line is Running Feet): drop the Sq.Mtr rate
-     column, rename the Sq.Ft rate to "Running/Sq.Ft", and don't tag each line
-     with "(Running Feet)" */
-  const allFins = items.length > 0 && items.every((it) => it.fins);
+  /* a Running-Feet box (every line in it is Running Feet): drop the Sq.Mtr rate
+     column, rename the Sq.Ft rate to "Running/Sq.Ft", and don't tag each line */
   const stripRF = (s) => String(s || "").replace(/\s*\(running\s*feet\)\s*/ig, " ").trim();
   const w = window.open("", "_blank");
-  const rowsHtml = items.map((it, i) => `<tr>
-    <td class="srno">${i + 1}</td>
-    <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
-    <td class="colour">${colourCell(it)}</td>
-    ${allFins ? "" : `<td class="rate">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>`}
-    <td class="rate">${rate2(it.rate)}</td>
-  </tr>`).join("");
+  /* one box (table) per category, each with its own heading and Sr.No from 1 */
+  const tablesHtml = catGroups(items).map((g) => {
+    const allFins = g.items.length > 0 && g.items.every((it) => it.fins);
+    const rowsHtml = g.items.map((it, i) => `<tr>
+      <td class="srno">${i + 1}</td>
+      <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
+      <td class="colour">${colourCell(it)}</td>
+      ${allFins ? "" : `<td class="rate">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>`}
+      <td class="rate">${rate2(it.rate)}</td>
+    </tr>`).join("");
+    return `<div class="catname">${g.label}</div>
+      <table class="items">
+        <thead><tr><th>Sr.No</th><th>Description</th><th>Color Code/Series</th>${allFins ? "" : "<th>Rate/Sq.Mtr</th>"}<th>${allFins ? "Running/Sq.Ft" : "Rate/Sq.Ft"}</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+  }).join("");
   const tc = q.tc || {};
   w.document.write(`<html><head><title>${q.quoteNo || q.id}</title>
   <style>
@@ -911,7 +943,9 @@ function downloadQuotePdf(q) {
     .qno{font-weight:bold}
     /* the products table; its own header row repeats if the table runs onto a
        second page, and a single row is never split across a page break */
-    table.items{width:100%;border-collapse:collapse;margin:12px 0}
+    table.items{width:100%;border-collapse:collapse;margin:2px 0 10px}
+    /* category heading above each box; stays with its table across page breaks */
+    .catname{font-weight:bold;font-size:13px;margin:12px 0 2px;page-break-after:avoid}
     table.items thead{display:table-header-group}
     table.items tr{page-break-inside:avoid}
     table.items td,table.items th{border:1px solid #999;padding:7px 9px;vertical-align:middle;font-family:Arial;font-size:12.5px;color:#1a1a1a}
@@ -951,10 +985,7 @@ function downloadQuotePdf(q) {
           ${attnBlock({ ...q, contactName: tidyName(q.contactName || "") })}
           <div style="margin-top:6px"><b>Sub :-Quotation For Eurobond</b></div>
           <p>Sir,<br>In reference to the discusssion held with you regarding the said subject, we are please to quote our most preferred rates & others terms and condition for the same as follows.</p>
-          <table class="items">
-            <thead><tr><th>Sr.No</th><th>Description</th><th>Color Code/Series</th>${allFins ? "" : "<th>Rate/Sq.Mtr</th>"}<th>${allFins ? "Running/Sq.Ft" : "Rate/Sq.Ft"}</th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
+          ${tablesHtml}
           <h3>Terms &amp; Conditions:-</h3>
           <table class="tc">
             ${[

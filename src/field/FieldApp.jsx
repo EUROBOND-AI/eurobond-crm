@@ -7615,9 +7615,9 @@ function QuotationView({ q, onClose }) {
         <div style={{ fontWeight: 800, fontSize: 13, margin: "14px 0 8px", color: "var(--navy)" }}>Items</div>
         {items.map((it, i) => (
           <div key={i} style={{ background: "#f6f8fd", borderRadius: 10, padding: "8px 12px", marginBottom: 6, fontSize: 12.5 }}>
-            {/* a Running Feet line is the one that says so, not whichever one
-                comes second — going by position mislabelled ordinary items */}
-            <div style={{ fontWeight: 700 }}>{it.grade || "—"} {it.fins ? <span style={{ color: "#c07f00", fontSize: 11 }}>(Running Feet)</span> : ""}</div>
+            <div style={{ fontWeight: 700 }}>{it.grade || "—"}
+              {it.category && it.category !== "ACP" ? <span style={{ color: "#3949ab", fontSize: 11 }}> ({it.category})</span>
+                : it.fins ? <span style={{ color: "#c07f00", fontSize: 11 }}> (Running Feet)</span> : ""}</div>
             <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"} · ₹{it.rate}/{it.fins ? "running ft" : "sq.ft"} {!it.fins && it.ratePerSqm ? `· ₹${it.ratePerSqm}/sq.mtr` : ""}</div>
           </div>
         ))}
@@ -7820,10 +7820,14 @@ function FieldQuotationNew({ prefill }) {
   }, []);
   /* item rows: grade(=product name) + thickness + colour code + rate */
   const [rows, setRows] = useState(ed?.items?.length
-    ? ed.items.map((it) => ({ grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), fins: !!it.fins }))
-    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "" }]);
-  const [gradeNames, setGradeNames] = useState([]);   // product names (Grade Name dropdown)
-  const [colourMap, setColourMap] = useState({});      // productName -> [colour rows]
+    ? ed.items.map((it) => ({ grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), category: it.category || "ACP" }))
+    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP" }]);
+  const [cat, setCat] = useState("ACP");               // active category for new items
+  const [gradeNames, setGradeNames] = useState([]);    // ACP product names (Grade Name dropdown)
+  const [colourMap, setColourMap] = useState({});      // ACP productName -> [colour rows]
+  /* Louvers / Fins / Shapes come from their own records masters (Products Master
+     in admin). Each is loaded once into { names, colourMap } and cached here. */
+  const [recData, setRecData] = useState({});          // category -> { names:[], colourMap:{} }
   const [tc, setTc] = useState(ed?.tc || {
     taxes: "Exclusive 18% GST", freight: "Exclusive", delivery: "15-20 days",
     payment: "100% advance", validity: "3 days", billing: "Billing will be in Sq. Mt.", remarks: "",
@@ -7839,7 +7843,33 @@ function FieldQuotationNew({ prefill }) {
     if (!name || colourMap[name]) return;
     try { const d = await api.productsByName(name); setColourMap((m) => ({ ...m, [name]: d.rows || [] })); } catch {}
   };
-  useEffect(() => { rows.forEach((r) => r.grade && loadColours(r.grade)); /* eslint-disable-next-line */ }, [gradeNames.length]);
+  useEffect(() => { rows.forEach((r) => (r.category || "ACP") === "ACP" && r.grade && loadColours(r.grade)); /* eslint-disable-next-line */ }, [gradeNames.length]);
+
+  /* ---- Louvers / Fins / Shapes masters (records) ---- */
+  const CAT_MODULE = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
+  /* the code field that names a row within its category */
+  const CAT_NAMEFIELD = { Louvers: "productCode", Fins: "productCode", Shapes: "shapeCode" };
+  const loadCat = async (category) => {
+    if (category === "ACP" || recData[category]) return;
+    const mod = CAT_MODULE[category]; if (!mod) return;
+    try {
+      const d = await api.listAll(mod);
+      const recs = (d.records || []).map((r) => r.data || {});
+      const nf = CAT_NAMEFIELD[category];
+      const names = [...new Set(recs.map((x) => x[nf]).filter(Boolean))];
+      const cm = {};
+      recs.forEach((x) => {
+        const n = x[nf]; if (!n) return;
+        (cm[n] = cm[n] || []).push({ code: x.colourCode || "", colour: x.colour || x.colourCode || "", thickness: "" });
+      });
+      setRecData((m) => ({ ...m, [category]: { names, colourMap: cm } }));
+    } catch {}
+  };
+  useEffect(() => { loadCat(cat); /* eslint-disable-next-line */ }, [cat]);
+  /* when editing, pull in whatever categories the saved items already use */
+  useEffect(() => { [...new Set(rows.map((r) => r.category))].forEach((c) => c && c !== "ACP" && loadCat(c)); /* eslint-disable-next-line */ }, []);
+  const gradeOptionsFor = (category) => (category === "ACP" ? gradeNames : (recData[category]?.names || []));
+  const colourOptionsFor = (category, grade) => (category === "ACP" ? (colourMap[grade] || []) : (recData[category]?.colourMap[grade] || []));
 
   /* the customer's people, and which of them this quotation is for. The first
      is ticked to begin with, which is what used to happen automatically. */
@@ -7913,74 +7943,65 @@ function FieldQuotationNew({ prefill }) {
         <label>Mail ID</label>
         <input type="email" value={f.clientEmail || ""} onChange={(e) => setF({ ...f, clientEmail: e.target.value })} style={inp} />
 
-        {/* ---- Items: multiple grade+colour items (searchable) + Running Feet rates ---- */}
-        <div style={{ fontWeight: 800, fontSize: 13.5, margin: "8px 0 10px", color: "var(--navy)" }}>Items</div>
+        {/* ---- Items: pick a category, then add grade+colour items (searchable) ---- */}
+        <div style={{ fontWeight: 800, fontSize: 13.5, margin: "8px 0 8px", color: "var(--navy)" }}>Items</div>
+        {/* category picker — the next item added belongs to the chosen category,
+            and its grade/colour come from that category's master */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+          {["ACP", "Louvers", "Fins", "Shapes"].map((c) => {
+            const on = cat === c;
+            return (
+              <button key={c} type="button" onClick={() => setCat(c)}
+                style={{ flex: "1 1 0", minWidth: 70, padding: "8px 6px", borderRadius: 9, border: "none", fontWeight: 800, fontSize: 12,
+                  background: on ? "var(--navy)" : "#eef1ff", color: on ? "#fff" : "var(--navy)" }}>
+                {c === "ACP" ? "ACP" : c}
+              </button>
+            );
+          })}
+        </div>
         {rows.map((r, i) => {
-          const colours = colourMap[r.grade] || [];
-          const isFins = r.fins;
+          const rc = r.category || "ACP";
+          const colours = colourOptionsFor(rc, r.grade);
           return (
           <div key={i} style={{ background: "#f7f9ff", borderRadius: 12, padding: 12, marginBottom: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>Item {i + 1}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>
+                Item {i + 1}
+                <span style={{ marginLeft: 8, background: "#e4e9ff", color: "var(--navy)", borderRadius: 6, padding: "1px 7px", fontSize: 10.5, fontWeight: 800 }}>{rc}</span>
+              </span>
               {rows.length > 1 && <button type="button" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: "#c03636", fontWeight: 700, fontSize: 12 }}>Remove</button>}
             </div>
-            {/* Grade and colour belong to the item either way — a Running Feet
-                rate is still quoted for a product. Only the rate changes. */}
-            {true && (
-              <>
-                <label style={{ fontSize: 12 }}>Grade Name (Product)</label>
-                <SearchSelect
-                  value={r.grade}
-                  placeholder="— Search & select grade —"
-                  options={gradeNames}
-                  onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); loadColours(g); }}
-                />
-                <label style={{ fontSize: 12 }}>Colour Code</label>
-                <SearchSelect
-                  value={r.colourCode ? { code: r.colourCode, colour: r.colour } : null}
-                  placeholder={r.grade ? "— Search & select colour —" : "Select grade first"}
-                  disabled={!r.grade}
-                  options={colours}
-                  getLabel={(c) => c ? `${c.code} · ${c.colour}` : ""}
-                  onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); }}
-                />
-                {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
-              </>
-            )}
-            {/* One rate on the item, quoted one way or the other.
-
-                There used to be a second item row for a Running Feet rate, so
-                the same product appeared twice and both rates showed at once.
-                It is the same rate field; this only says what the figure in it
-                means. */}
-            <div style={{ display: "flex", background: "#eef1ff", borderRadius: 9, padding: 3, marginBottom: 8 }}>
-              {[["sqft", "Rate (per Sq.Ft)"], ["rft", "Running Feet Rate"]].map(([k, lbl]) => {
-                const on = k === "rft" ? !!isFins : !isFins;
-                return (
-                  <button key={k} type="button" onClick={() => setRow(i, "fins", k === "rft")}
-                    style={{ flex: 1, padding: "7px 6px", borderRadius: 7, border: "none", fontWeight: 700, fontSize: 11.5,
-                      background: on ? "var(--navy)" : "transparent", color: on ? "#fff" : "var(--navy)" }}>
-                    {lbl}
-                  </button>
-                );
-              })}
-            </div>
-            <label style={{ fontSize: 12 }}>{isFins ? "Rate (per Running ft ₹)" : "Rate (per sq ft ₹)"}</label>
+            <label style={{ fontSize: 12 }}>{rc === "ACP" ? "Grade Name (Product)" : rc === "Shapes" ? "Shape Code" : "Product Code"}</label>
+            <SearchSelect
+              value={r.grade}
+              placeholder={`— Search & select ${rc === "ACP" ? "grade" : "code"} —`}
+              options={gradeOptionsFor(rc)}
+              onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); if (rc === "ACP") loadColours(g); }}
+            />
+            <label style={{ fontSize: 12 }}>Colour Code{rc !== "ACP" ? " / Series" : ""}</label>
+            <SearchSelect
+              value={r.colourCode ? { code: r.colourCode, colour: r.colour } : null}
+              placeholder={r.grade ? "— Search & select colour —" : "Select code first"}
+              disabled={!r.grade}
+              options={colours}
+              getLabel={(c) => (c ? (c.colour && c.colour !== c.code ? `${c.code} · ${c.colour}` : c.code) : "")}
+              onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); }}
+            />
+            {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
+            <label style={{ fontSize: 12 }}>Rate (per sq ft ₹)</label>
             <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />
-            {!isFins && r.rate && (
+            {rc === "ACP" && r.rate && (
               <div style={{ fontSize: 11.5, color: "#1f7a44", marginTop: 6, fontWeight: 700 }}>
                 = ₹{(Number(r.rate) * 10.764).toFixed(2)} / sq.mtr <span style={{ color: "var(--muted)", fontWeight: 500 }}>(auto — Rate × 10.764)</span>
               </div>
             )}
-            {isFins && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 6 }}>Running Feet Rate — flat, no formula</div>}
           </div>
           );
         })}
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          {/* one button: a Running Feet rate is a way of quoting an item, not an
-              item of its own, so it is chosen inside the item above */}
-          <button type="button" onClick={() => setRows((rs) => [...rs, { grade: "", thickness: "", colour: "", colourCode: "", rate: "" }])} style={{ flex: 1, padding: "9px", borderRadius: 10, border: "1.5px dashed var(--navy)", background: "#fff", color: "var(--navy)", fontWeight: 700, fontSize: 12.5 }}>
-            ➕ Add Item
+          {/* a new item takes whichever category is selected above */}
+          <button type="button" onClick={() => setRows((rs) => [...rs, { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: cat }])} style={{ flex: 1, padding: "9px", borderRadius: 10, border: "1.5px dashed var(--navy)", background: "#fff", color: "var(--navy)", fontWeight: 700, fontSize: 12.5 }}>
+            ➕ Add {cat} Item
           </button>
         </div>
 
@@ -8010,11 +8031,13 @@ function FieldQuotationNew({ prefill }) {
           onClick={async () => {
             setBusy(true);
             try {
-              const items = rows.filter((r) => r.rate).map((r) => (
-                !r.fins
-                  ? { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) }
-                  : { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), fins: true }   // Running Feet — no formula
-              ));
+              const items = rows.filter((r) => r.rate).map((r) => {
+                const rc = r.category || "ACP";
+                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc };
+                /* only ACP is quoted per Sq.Mtr (Rate × 10.764); the other
+                   categories carry just their rate */
+                return rc === "ACP" ? { ...base, ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) } : base;
+              });
               if (ed) {
                 /* EDIT — number increment: EP/08/160/26-27 -> .1 -> .2 */
                 const base = ed.baseNo || ed.quoteNo || ed.id;
