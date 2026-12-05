@@ -819,7 +819,7 @@ function quotePageHtml(q) {
   const tablesHtml = catGroups(items).map((g) => {
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:8%">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.shapeSize ? `<span style="display:block">Size: ${it.shapeSize}</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:22%">${colourCell(it)}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${rate2(it.rate)}</td>
@@ -860,7 +860,7 @@ function quoteHtml(q) {
   const tablesHtml = catGroups(items).map((g) => {
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:8px">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.shapeSize ? `<br><span>Size: ${it.shapeSize}</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${colourCell(it)}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${rate2(it.rate)}</td>
@@ -908,7 +908,7 @@ function downloadQuotePdf(q) {
     const allFins = g.items.length > 0 && g.items.every((it) => it.fins);
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td class="srno">${i + 1}</td>
-      <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
+      <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${it.shapeSize ? `<span class="thk">Size: ${it.shapeSize}</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
       <td class="colour">${colourCell(it)}</td>
       ${allFins ? "" : `<td class="rate">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>`}
       <td class="rate">${rate2(it.rate)}</td>

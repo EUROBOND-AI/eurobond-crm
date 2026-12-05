@@ -7618,7 +7618,7 @@ function QuotationView({ q, onClose }) {
             <div style={{ fontWeight: 700 }}>{it.grade || "—"}
               {it.category && it.category !== "ACP" ? <span style={{ color: "#3949ab", fontSize: 11 }}> ({it.category})</span>
                 : it.fins ? <span style={{ color: "#c07f00", fontSize: 11 }}> (Running Feet)</span> : ""}</div>
-            <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"} · ₹{it.rate}/{it.fins ? "running ft" : "sq.ft"} {!it.fins && it.ratePerSqm ? `· ₹${it.ratePerSqm}/sq.mtr` : ""}</div>
+            <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"}{it.shapeSize ? ` · Size: ${it.shapeSize}` : ""} · ₹{it.rate}/{it.fins ? "running ft" : "sq.ft"} {!it.fins && it.ratePerSqm ? `· ₹${it.ratePerSqm}/sq.mtr` : ""}</div>
           </div>
         ))}
         {q.tc && (
@@ -7820,8 +7820,8 @@ function FieldQuotationNew({ prefill }) {
   }, []);
   /* item rows: grade(=product name) + thickness + colour code + rate */
   const [rows, setRows] = useState(ed?.items?.length
-    ? ed.items.map((it) => ({ grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), category: it.category || "ACP" }))
-    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP" }]);
+    ? ed.items.map((it) => ({ grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), category: it.category || "ACP", shapeSize: it.shapeSize || "" }))
+    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP", shapeSize: "" }]);
   const [cat, setCat] = useState("ACP");               // active category for new items
   const [gradeNames, setGradeNames] = useState([]);    // ACP product names (Grade Name dropdown)
   const [colourMap, setColourMap] = useState({});      // ACP productName -> [colour rows]
@@ -7870,6 +7870,22 @@ function FieldQuotationNew({ prefill }) {
   useEffect(() => { [...new Set(rows.map((r) => r.category))].forEach((c) => c && c !== "ACP" && loadCat(c)); /* eslint-disable-next-line */ }, []);
   const gradeOptionsFor = (category) => (category === "ACP" ? gradeNames : (recData[category]?.names || []));
   const colourOptionsFor = (category, grade) => (category === "ACP" ? (colourMap[grade] || []) : (recData[category]?.colourMap[grade] || []));
+  const SHAPE_SIZES = ["500 × 500", "1000 × 1000", "250 × 1000"];   // fixed, not from master
+
+  /* clicking a category button should switch the item being filled, not just
+     the next one — so the grade dropdown below changes to that category at
+     once. If the current (last) row is still empty it becomes that category;
+     otherwise a fresh row is started in it. */
+  const pickCat = (c) => {
+    setCat(c);
+    loadCat(c);
+    setRows((rs) => {
+      const last = rs[rs.length - 1];
+      const fresh = { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: c, shapeSize: "" };
+      if (last && !last.grade && !last.rate) { const copy = rs.slice(); copy[copy.length - 1] = fresh; return copy; }
+      return [...rs, fresh];
+    });
+  };
 
   /* the customer's people, and which of them this quotation is for. The first
      is ticked to begin with, which is what used to happen automatically. */
@@ -7951,7 +7967,7 @@ function FieldQuotationNew({ prefill }) {
           {["ACP", "Louvers", "Fins", "Shapes"].map((c) => {
             const on = cat === c;
             return (
-              <button key={c} type="button" onClick={() => setCat(c)}
+              <button key={c} type="button" onClick={() => pickCat(c)}
                 style={{ flex: "1 1 0", minWidth: 70, padding: "8px 6px", borderRadius: 9, border: "none", fontWeight: 800, fontSize: 12,
                   background: on ? "var(--navy)" : "#eef1ff", color: on ? "#fff" : "var(--navy)" }}>
                 {c === "ACP" ? "ACP" : c}
@@ -7988,6 +8004,16 @@ function FieldQuotationNew({ prefill }) {
               onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); }}
             />
             {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
+            {rc === "Shapes" && (
+              <>
+                <label style={{ fontSize: 12 }}>Size</label>
+                <select value={r.shapeSize || ""} onChange={(e) => setRow(i, "shapeSize", e.target.value)}
+                  style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13 }}>
+                  <option value="">— Select size —</option>
+                  {SHAPE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </>
+            )}
             <label style={{ fontSize: 12 }}>Rate (per sq ft ₹)</label>
             <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />
             {rc === "ACP" && r.rate && (
@@ -8034,6 +8060,7 @@ function FieldQuotationNew({ prefill }) {
               const items = rows.filter((r) => r.rate).map((r) => {
                 const rc = r.category || "ACP";
                 const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc };
+                if (rc === "Shapes" && r.shapeSize) base.shapeSize = r.shapeSize;
                 /* only ACP is quoted per Sq.Mtr (Rate × 10.764); the other
                    categories carry just their rate */
                 return rc === "ACP" ? { ...base, ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) } : base;

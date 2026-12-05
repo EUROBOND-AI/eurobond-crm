@@ -44,11 +44,16 @@ function csvFields(line) {
 /* The three records-backed categories and the columns each one carries.
    `k` is the stored field, `label` is its column/CSV heading, `select` makes a
    fixed dropdown, `num` keeps only digits. */
+/* Each records-backed category mirrors the ACP layout: a `nameField` is the
+   product/grade the user picks from a dropdown (like ACP's Grade Name), and
+   `detail` are the columns shown for the rows under that product. Shapes keeps
+   NO size in the master — the three fixed sizes are offered in the app's
+   quotation dropdown instead. */
 const CATS = {
   louvers: {
     key: "louvers", module: "louvers", label: "Louvers",
-    fields: [
-      { k: "productCode", label: "Product Code", ph: "e.g. LV-01" },
+    nameField: { k: "productCode", label: "Product Code", ph: "e.g. LV-01" },
+    detail: [
       { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
       { k: "width", label: "Width", ph: "e.g. 100 mm" },
@@ -57,8 +62,8 @@ const CATS = {
   },
   fins: {
     key: "fins", module: "fins", label: "Fins",
-    fields: [
-      { k: "productCode", label: "Product Code", ph: "e.g. FN-01" },
+    nameField: { k: "productCode", label: "Product Code", ph: "e.g. FN-01" },
+    detail: [
       { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
       { k: "size", label: "Size", ph: "e.g. 50x100" },
@@ -67,16 +72,17 @@ const CATS = {
   },
   shapes: {
     key: "shapes", module: "shapes", label: "Shapes",
-    fields: [
-      { k: "shapeCode", label: "Shape Code", ph: "e.g. SH-01" },
+    nameField: { k: "shapeCode", label: "Shape Code", ph: "e.g. SH-01" },
+    detail: [
       { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
       { k: "colour", label: "Colour", ph: "e.g. Brush Silver" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      { k: "shapeSize", label: "Shape Size", select: ["500*500", "1000*1000", "250*1000"] },
       { k: "price", label: "Price", num: true, ph: "e.g. 150" },
     ],
   },
 };
+/* every field of a category (name first), for the Add/Edit form and CSV */
+const allFields = (c) => [c.nameField, ...c.detail];
 
 const TABS = [
   { key: "acp", label: "ACP Products" },
@@ -325,41 +331,50 @@ function AddProductModal({ onClose, onSaved, defaultName, existingNames = [], ed
 
 /* ---------------- Louvers / Fins / Shapes (records-backed) ---------------- */
 function RecordMasterTab({ cat }) {
-  const [rows, setRows] = useState(null);     // [{_id, ...data}]
+  const [all, setAll] = useState(null);       // all records [{_id, ...data}]
+  const [sel, setSel] = useState("");          // selected product/shape code
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const [edit, setEdit] = useState(null);     // row being edited, or null
+  const [edit, setEdit] = useState(null);      // row being edited, or null
   const [addOpen, setAddOpen] = useState(false);
 
+  const nf = cat.nameField.k;                  // the product/grade field
+  const cols = cat.detail;                     // columns shown under a product
   const load = () => {
-    setRows(null);
-    api.listAll(cat.module).then((d) => setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data }))))
-      .catch(() => setRows([]));
+    setAll(null);
+    api.listAll(cat.module).then((d) => setAll((d.records || []).map((r) => ({ _id: r.id, ...r.data }))))
+      .catch(() => setAll([]));
   };
   useEffect(load, [cat.module]);
 
-  const cols = cat.fields;
-  const filtered = (rows || []).filter((r) => {
-    if (!q.trim()) return true;
-    const hay = cols.map((c) => String(r[c.k] || "")).join(" ").toLowerCase();
-    return hay.includes(q.trim().toLowerCase());
-  });
+  const names = [...new Set((all || []).map((r) => r[nf]).filter(Boolean))].sort();
+  const filteredNames = q ? names.filter((n) => n.toLowerCase().includes(q.toLowerCase())) : names;
+  const rows = sel ? (all || []).filter((r) => r[nf] === sel) : [];
 
   const rowKey = (r) => r._id;
-  const bulk = useBulk(filtered, rowKey);
+  const bulk = useBulk(rows, rowKey);
+  const removeLocal = (ids) => setAll((rs) => (rs || []).filter((x) => !ids.includes(x._id)));
   const delMany = async (keys) => {
     for (const k of keys) { try { await api.remove(cat.module, k); } catch {} }
-    setRows((rs) => (rs || []).filter((x) => !keys.includes(x._id)));
+    removeLocal(keys);
   };
   const delRow = async (r) => {
     if (!confirm(`Delete this ${cat.label} row? This cannot be undone.`)) return;
-    try { await api.remove(cat.module, r._id); setRows((rs) => (rs || []).filter((x) => x._id !== r._id)); }
+    try { await api.remove(cat.module, r._id); removeLocal([r._id]); }
     catch (e) { alert(e.message); }
+  };
+  const delProduct = async () => {
+    if (!sel) return;
+    if (!confirm(`Delete ALL rows of "${sel}"? This cannot be undone.`)) return;
+    const ids = rows.map((r) => r._id);
+    for (const id of ids) { try { await api.remove(cat.module, id); } catch {} }
+    removeLocal(ids); setSel("");
   };
 
   const downloadFormat = () => {
-    const sample = cols.map((c) => c.select ? c.select[0] : (c.k === "price" ? "150" : ""));
-    const csv = [cols.map((c) => c.label), sample].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
+    const ff = allFields(cat);
+    const sample = ff.map((c) => (c.k === "price" ? "150" : ""));
+    const csv = [ff.map((c) => c.label), sample].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     a.download = `${cat.key}-format.csv`; a.click();
@@ -380,19 +395,21 @@ function RecordMasterTab({ cat }) {
         if (i >= 0) return i;
         return header.findIndex((h) => h.includes(c.k.toLowerCase()));
       };
-      const map = cols.map(idxOf);
+      const ff = allFields(cat);
+      const map = ff.map(idxOf);
       let saved = 0;
       for (let i = 1; i < lines.length; i++) {
         const vals = csvFields(lines[i]);
         const data = {};
         let any = false;
-        cols.forEach((c, j) => {
+        ff.forEach((c, j) => {
           let v = map[j] >= 0 ? (vals[map[j]] || "") : "";
           if (c.num) v = v.replace(/[^\d.]/g, "");
           if (v) any = true;
           data[c.k] = v;
         });
-        if (!any) continue;
+        if (!data[nf]) continue;      // a row with no product code is skipped
+        void any;
         try { await api.create(cat.module, data); saved++; } catch {}
       }
       alert(`Imported ${saved} ${cat.label} rows.`);
@@ -401,6 +418,7 @@ function RecordMasterTab({ cat }) {
     setBusy(false);
   };
 
+  const nameLabel = cat.nameField.label;       // e.g. "Product Code" / "Shape Code"
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", marginBottom: 14 }}>
@@ -413,20 +431,30 @@ function RecordMasterTab({ cat }) {
       </div>
 
       <div className="stat-row">
-        <StatCard label="Total Rows" value={rows ? rows.length : "…"} sub={cat.label} color="#4a7bff" />
+        <StatCard label="Total Rows" value={all ? all.length : "…"} sub="Colour codes" color="#4a7bff" />
+        <StatCard label={nameLabel + "s"} value={all ? names.length : "…"} sub={cat.label} color="#8b5cf6" />
+        <StatCard label="Selected" value={sel ? rows.length : "—"} sub={sel || `Pick a ${nameLabel.toLowerCase()}`} color="#10b981" />
       </div>
 
       <div style={{ background: "#fff", borderRadius: 16, padding: 18, boxShadow: "var(--shadow-3d)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${cat.label}…`} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid var(--line)", fontSize: 13, minWidth: 220 }} />
-          {rows && <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{filtered.length} rows</span>}
+          <span style={{ fontWeight: 700, fontSize: 13 }}>{nameLabel}:</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${nameLabel.toLowerCase()}…`} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid var(--line)", fontSize: 13, minWidth: 180 }} />
+          <select value={sel} onChange={(e) => setSel(e.target.value)} style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid var(--line)", fontSize: 13, minWidth: 240 }}>
+            <option value="">— Select a {nameLabel.toLowerCase()} —</option>
+            {filteredNames.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          {sel && <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{rows.length} rows</span>}
+          {sel && <button className="btn btn-danger" style={{ marginLeft: "auto", padding: "7px 12px", fontSize: 12 }} onClick={delProduct}><Trash2 size={13} /> Delete {nameLabel}</button>}
         </div>
 
-        {rows === null ? (
+        {all === null ? (
           <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>Loading…</div>
-        ) : filtered.length === 0 ? (
+        ) : !sel ? (
           <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
-            No {cat.label} yet. Add one or import a CSV ({cols.map((c) => c.label).join(", ")}).
+            {names.length === 0
+              ? `No ${cat.label} yet. Add one or import a CSV (${allFields(cat).map((c) => c.label).join(", ")}).`
+              : `Select a ${nameLabel.toLowerCase()} to view its rows.`}
           </div>
         ) : (
           <div>
@@ -438,7 +466,7 @@ function RecordMasterTab({ cat }) {
                 <th style={{ padding: "10px 12px" }}></th>
               </tr></thead>
               <tbody>
-                {filtered.map((r) => (
+                {rows.map((r) => (
                   <tr key={r._id} style={{ borderTop: "1px solid #eef1f8" }}>
                     <BulkCell bulk={bulk} k={rowKey(r)} />
                     {cols.map((c, j) => (
@@ -462,25 +490,28 @@ function RecordMasterTab({ cat }) {
       </div>
 
       {(addOpen || edit) && (
-        <RecordMasterModal cat={cat} editing={edit}
+        <RecordMasterModal cat={cat} editing={edit} defaultName={sel} existingNames={names}
           onClose={() => { setAddOpen(false); setEdit(null); }}
           onSaved={(saved) => {
             setAddOpen(false); setEdit(null);
-            if (saved?._id) setRows((rs) => (rs || []).map((x) => (x._id === saved._id ? saved : x)));
+            if (saved?._id) setAll((rs) => { const ex = (rs || []).some((x) => x._id === saved._id); return ex ? rs.map((x) => (x._id === saved._id ? saved : x)) : [...(rs || []), saved]; });
             else load();
+            if (saved && saved[nf]) setSel(saved[nf]);
           }} />
       )}
     </div>
   );
 }
 
-function RecordMasterModal({ cat, editing, onClose, onSaved }) {
-  const blank = Object.fromEntries(cat.fields.map((c) => [c.k, ""]));
-  const [f, setF] = useState(editing ? { ...blank, ...editing } : blank);
+function RecordMasterModal({ cat, editing, defaultName, existingNames = [], onClose, onSaved }) {
+  const fields = allFields(cat);
+  const first = cat.nameField;                 // the product/shape code
+  const blank = Object.fromEntries(fields.map((c) => [c.k, ""]));
+  const [f, setF] = useState(editing ? { ...blank, ...editing } : { ...blank, [first.k]: defaultName || "" });
   const [busy, setBusy] = useState(false);
   const inp = { width: "100%", marginBottom: 10, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13 };
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const first = cat.fields[0];
+  const dlId = `names-${cat.key}`;
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(15,20,45,.55)", zIndex: 200, display: "grid", placeItems: "center", padding: 18 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 440, padding: 22, maxHeight: "90vh", overflowY: "auto" }}>
@@ -488,19 +519,14 @@ function RecordMasterModal({ cat, editing, onClose, onSaved }) {
           <h3 style={{ margin: 0 }}>{editing ? "Edit" : "Add"} {cat.label.replace(/s$/, "")}</h3>
           <button className="btn btn-ghost" style={{ padding: 4 }} onClick={onClose}><X size={16} /></button>
         </div>
-        {cat.fields.map((c) => (
+        {fields.map((c) => (
           <div key={c.k}>
             <label style={{ fontSize: 12, fontWeight: 700 }}>{c.label}{c === first ? " *" : ""}</label>
-            {c.select ? (
-              <select value={f[c.k] || ""} onChange={(e) => set(c.k, e.target.value)} style={inp}>
-                <option value="">— Select —</option>
-                {c.select.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            ) : (
-              <input value={f[c.k] || ""} inputMode={c.num ? "decimal" : undefined}
-                onChange={(e) => set(c.k, c.num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value)}
-                placeholder={c.ph || ""} style={inp} />
-            )}
+            <input value={f[c.k] || ""} inputMode={c.num ? "decimal" : undefined}
+              list={c === first ? dlId : undefined}
+              onChange={(e) => set(c.k, c.num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value)}
+              placeholder={c.ph || ""} style={inp} />
+            {c === first && <datalist id={dlId}>{existingNames.map((n) => <option key={n} value={n} />)}</datalist>}
           </div>
         ))}
         <button className="btn btn-primary" style={{ width: "100%", marginTop: 6 }} disabled={busy || !f[first.k]} onClick={async () => {
