@@ -77,6 +77,9 @@ const CATS = {
       { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
       { k: "colour", label: "Colour", ph: "e.g. Brush Silver" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
+      /* price depends on size, so size lives on the master row (one row per
+         size, each with its own price) — the three fixed sizes */
+      { k: "size", label: "Size", select: ["500 x 500", "1000 x 1000", "250 x 1000"] },
       { k: "price", label: "Price", num: true, ph: "e.g. 150" },
     ],
   },
@@ -85,7 +88,7 @@ const CATS = {
 const allFields = (c) => [c.nameField, ...c.detail];
 
 const TABS = [
-  { key: "acp", label: "ACP Products" },
+  { key: "acp", label: "ACP" },
   { key: "louvers", label: "Louvers" },
   { key: "fins", label: "Fins" },
   { key: "shapes", label: "Shapes" },
@@ -373,7 +376,7 @@ function RecordMasterTab({ cat }) {
 
   const downloadFormat = () => {
     const ff = allFields(cat);
-    const sample = ff.map((c) => (c.k === "price" ? "150" : ""));
+    const sample = ff.map((c) => (c.select ? c.select[0] : (c.k === "price" ? "150" : "")));
     const csv = [ff.map((c) => c.label), sample].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -522,10 +525,17 @@ function RecordMasterModal({ cat, editing, defaultName, existingNames = [], onCl
         {fields.map((c) => (
           <div key={c.k}>
             <label style={{ fontSize: 12, fontWeight: 700 }}>{c.label}{c === first ? " *" : ""}</label>
-            <input value={f[c.k] || ""} inputMode={c.num ? "decimal" : undefined}
-              list={c === first ? dlId : undefined}
-              onChange={(e) => set(c.k, c.num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value)}
-              placeholder={c.ph || ""} style={inp} />
+            {c.select ? (
+              <select value={f[c.k] || ""} onChange={(e) => set(c.k, e.target.value)} style={inp}>
+                <option value="">— Select —</option>
+                {c.select.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            ) : (
+              <input value={f[c.k] || ""} inputMode={c.num ? "decimal" : undefined}
+                list={c === first ? dlId : undefined}
+                onChange={(e) => set(c.k, c.num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value)}
+                placeholder={c.ph || ""} style={inp} />
+            )}
             {c === first && <datalist id={dlId}>{existingNames.map((n) => <option key={n} value={n} />)}</datalist>}
           </div>
         ))}

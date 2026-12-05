@@ -792,6 +792,11 @@ function catGroups(items) {
   });
   return order.map((c) => ({ category: c, label: CAT_LABEL[c] || c, items: map[c] }));
 }
+/* the 4th table column differs by category: ACP quotes a per-Sq.Mtr rate,
+   Louvers shows the Width, Fins and Shapes the Size. The measure is read from
+   it.measure (older Shapes rows used it.shapeSize). */
+const MEASURE_COL = { Louvers: "Width", Fins: "Size", Shapes: "Size" };
+const measureVal = (it) => it.measure || it.shapeSize || "—";
 
 /* The person the quotation is addressed to, as three labelled lines.
 
@@ -817,18 +822,20 @@ function quotePageHtml(q) {
   const tc = q.tc || {};
   /* one box (table) per category, each with its own heading */
   const tablesHtml = catGroups(items).map((g) => {
+    const acp = g.category === "ACP";
+    const col4 = acp ? "Rate/Sq.Mtr (INR)" : (MEASURE_COL[g.category] || "Size");
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:8%">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.shapeSize ? `<span style="display:block">Size: ${it.shapeSize}</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:38%">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:22%">${colourCell(it)}</td>
-      <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${acp ? (!it.fins && it.ratePerSqm ? it.ratePerSqm : "—") : measureVal(it)}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px;width:16%">${rate2(it.rate)}</td>
     </tr>`).join("");
     return `<div style="font-weight:bold;margin:12px 0 4px">${g.label}</div>
     <table style="width:100%;border-collapse:collapse;margin:0 0 6px;font-family:Arial;font-size:13px;color:#1a1a1a">
       <thead><tr style="background:#f0f0f0">
         <th style="border:1px solid #999;padding:7px">Sr.No</th><th style="border:1px solid #999;padding:7px">Description</th>
-        <th style="border:1px solid #999;padding:7px">Color Code/Series</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Ft (INR)</th>
+        <th style="border:1px solid #999;padding:7px">Color Code/Series</th><th style="border:1px solid #999;padding:7px">${col4}</th><th style="border:1px solid #999;padding:7px">Rate/Sq.Ft (INR)</th>
       </tr></thead><tbody>${rowsHtml}</tbody>
     </table>`;
   }).join("");
@@ -858,18 +865,20 @@ function quoteHtml(q) {
   const items = qItems(q);
   const tc = q.tc || {};
   const tablesHtml = catGroups(items).map((g) => {
+    const acp = g.category === "ACP";
+    const col4 = acp ? "Rate/Sq.Mtr (INR)" : (MEASURE_COL[g.category] || "Size");
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:8px">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.shapeSize ? `<br><span>Size: ${it.shapeSize}</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${it.fins ? " (Running Feet)" : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${colourCell(it)}</td>
-      <td style="text-align:center;border:1px solid #999;padding:8px">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${acp ? (!it.fins && it.ratePerSqm ? it.ratePerSqm : "—") : measureVal(it)}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${rate2(it.rate)}</td>
     </tr>`).join("");
     return `<div style="font-weight:bold;margin:12px 0 4px">${g.label}</div>
     <table style="width:100%;border-collapse:collapse;margin:0 0 6px;font-family:Arial;font-size:13px;color:#1a1a1a">
       <thead><tr style="background:#f0f0f0">
         <th style="border:1px solid #999;padding:8px">Sr.No</th><th style="border:1px solid #999;padding:8px">Description</th>
-        <th style="border:1px solid #999;padding:8px">Color Code/Series</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Mtr (INR)</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Ft (INR)</th>
+        <th style="border:1px solid #999;padding:8px">Color Code/Series</th><th style="border:1px solid #999;padding:8px">${col4}</th><th style="border:1px solid #999;padding:8px">Rate/Sq.Ft (INR)</th>
       </tr></thead><tbody>${rowsHtml}</tbody>
     </table>`;
   }).join("");
@@ -905,17 +914,19 @@ function downloadQuotePdf(q) {
   const w = window.open("", "_blank");
   /* one box (table) per category, each with its own heading and Sr.No from 1 */
   const tablesHtml = catGroups(items).map((g) => {
-    const allFins = g.items.length > 0 && g.items.every((it) => it.fins);
+    const acp = g.category === "ACP";
+    const allFins = acp && g.items.length > 0 && g.items.every((it) => it.fins);   // legacy running-feet box
+    const col4 = acp ? (allFins ? "" : "Rate/Sq.Mtr") : (MEASURE_COL[g.category] || "Size");
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td class="srno">${i + 1}</td>
-      <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${it.shapeSize ? `<span class="thk">Size: ${it.shapeSize}</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
+      <td class="desc"><span class="gr">${allFins ? stripRF(tidyProduct(it.grade)) : tidyProduct(it.grade)}</span>${it.thickness ? `<span class="thk">(${it.thickness})</span>` : ""}${(!allFins && it.fins) ? " (Running Feet)" : ""}</td>
       <td class="colour">${colourCell(it)}</td>
-      ${allFins ? "" : `<td class="rate">${!it.fins && it.ratePerSqm ? it.ratePerSqm : "—"}</td>`}
+      ${col4 ? `<td class="rate">${acp ? (!it.fins && it.ratePerSqm ? it.ratePerSqm : "—") : measureVal(it)}</td>` : ""}
       <td class="rate">${rate2(it.rate)}</td>
     </tr>`).join("");
     return `<div class="catname">${g.label}</div>
       <table class="items">
-        <thead><tr><th>Sr.No</th><th>Description</th><th>Color Code/Series</th>${allFins ? "" : "<th>Rate/Sq.Mtr</th>"}<th>${allFins ? "Running/Sq.Ft" : "Rate/Sq.Ft"}</th></tr></thead>
+        <thead><tr><th>Sr.No</th><th>Description</th><th>Color Code/Series</th>${col4 ? `<th>${col4}</th>` : ""}<th>${allFins ? "Running/Sq.Ft" : "Rate/Sq.Ft"}</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
   }).join("");
