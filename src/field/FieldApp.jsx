@@ -8041,7 +8041,7 @@ function FieldQuotationNew({ prefill }) {
             )}
             <label style={{ fontSize: 12 }}>Rate (per sq ft ₹)</label>
             <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />
-            {rc === "ACP" && r.rate && (
+            {r.rate && (
               <div style={{ fontSize: 11.5, color: "#1f7a44", marginTop: 6, fontWeight: 700 }}>
                 = ₹{(Number(r.rate) * 10.764).toFixed(2)} / sq.mtr <span style={{ color: "var(--muted)", fontWeight: 500 }}>(auto — Rate × 10.764)</span>
               </div>
@@ -8084,11 +8084,9 @@ function FieldQuotationNew({ prefill }) {
             try {
               const items = rows.filter((r) => r.rate).map((r) => {
                 const rc = r.category || "ACP";
-                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc };
+                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc, ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) };
                 if (rc !== "ACP" && r.measure) base.measure = r.measure;   // Width (Louvers) / Size (Fins, Shapes)
-                /* only ACP is quoted per Sq.Mtr (Rate × 10.764); the other
-                   categories carry just their rate */
-                return rc === "ACP" ? { ...base, ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) } : base;
+                return base;   // every category carries a per-Sq.Mtr rate now
               });
               if (ed) {
                 /* EDIT — number increment: EP/08/160/26-27 -> .1 -> .2 */
