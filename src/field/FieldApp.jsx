@@ -7864,8 +7864,10 @@ function FieldQuotationNew({ prefill }) {
       const cm = {}, meas = {};
       recs.forEach((x) => {
         const n = x[nf]; if (!n) return;
-        (cm[n] = cm[n] || []).push({ code: x.colourCode || "", colour: x.colour || x.colourCode || "", thickness: "" });
-        const mv = mf ? x[mf] : "";
+        const mv = mf ? (x[mf] || "") : "";
+        /* carry the row's width/size on the colour option, so picking a colour
+           auto-fills Louvers Width / Fins Size (locked, no dropdown) */
+        (cm[n] = cm[n] || []).push({ code: x.colourCode || "", colour: x.colour || x.colourCode || "", thickness: "", measure: mv });
         if (mv) (meas[n] = meas[n] || new Set()).add(mv);
       });
       const measures = Object.fromEntries(Object.entries(meas).map(([k, v]) => [k, [...v]]));
@@ -8006,7 +8008,7 @@ function FieldQuotationNew({ prefill }) {
               value={r.grade}
               placeholder={`— Search & select ${rc === "ACP" ? "grade" : "code"} —`}
               options={gradeOptionsFor(rc)}
-              onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); if (rc === "ACP") loadColours(g); }}
+              onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); setRow(i, "measure", ""); if (rc === "ACP") loadColours(g); }}
             />
             <label style={{ fontSize: 12 }}>Colour Code{rc !== "ACP" ? " / Series" : ""}</label>
             <SearchSelect
@@ -8015,17 +8017,26 @@ function FieldQuotationNew({ prefill }) {
               disabled={!r.grade}
               options={colours}
               getLabel={(c) => (c ? (c.colour && c.colour !== c.code ? `${c.code} · ${c.colour}` : c.code) : "")}
-              onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); }}
+              onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); if (rc === "Louvers" || rc === "Fins") setRow(i, "measure", c.measure || ""); }}
             />
             {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
-            {rc !== "ACP" && MEASURE[rc] && (
+            {rc === "Shapes" && (
               <>
-                <label style={{ fontSize: 12 }}>{MEASURE[rc].label}</label>
+                <label style={{ fontSize: 12 }}>Size</label>
                 <select value={r.measure || ""} onChange={(e) => setRow(i, "measure", e.target.value)}
                   style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13 }}>
-                  <option value="">— Select {MEASURE[rc].label.toLowerCase()} —</option>
+                  <option value="">— Select size —</option>
                   {measureOptionsFor(rc, r.grade).map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
+              </>
+            )}
+            {(rc === "Louvers" || rc === "Fins") && (
+              <>
+                <label style={{ fontSize: 12 }}>{MEASURE[rc].label}</label>
+                {/* locked — this is the width/size tied to the selected product code */}
+                <input value={r.measure || ""} readOnly
+                  placeholder={r.grade ? `${MEASURE[rc].label} comes from the ${rc === "Louvers" ? "product" : "product"} code` : "Select code first"}
+                  style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13, background: "#eef1f8", color: "#33406b", fontWeight: 700 }} />
               </>
             )}
             <label style={{ fontSize: 12 }}>Rate (per sq ft ₹)</label>

@@ -99,25 +99,34 @@ export default function ProductsPage() {
   return (
     <div>
       <PageHead crumb="Master" title="Products Master" />
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
-        {TABS.map((t) => (
+      {/* the action buttons sit at the very top (rendered inside each tab),
+          and the category switcher is the box just below them */}
+      {tab === "acp" ? <AcpProductsTab tab={tab} setTab={setTab} /> : <RecordMasterTab cat={CATS[tab]} key={tab} tab={tab} setTab={setTab} />}
+    </div>
+  );
+}
+
+/* category switcher, styled as one rounded box */
+function CategoryTabs({ tab, setTab }) {
+  return (
+    <div style={{ display: "inline-flex", gap: 4, background: "#eef1ff", padding: 5, borderRadius: 12, marginBottom: 16, boxShadow: "var(--shadow-3d, 0 4px 14px rgba(20,25,60,.12))", flexWrap: "wrap" }}>
+      {TABS.map((t) => {
+        const on = tab === t.key;
+        return (
           <button key={t.key} onClick={() => setTab(t.key)}
             style={{
-              padding: "9px 18px", borderRadius: 10, border: "none", cursor: "pointer",
-              fontWeight: 800, fontSize: 13,
-              background: tab === t.key ? "var(--navy, #1c2340)" : "#eef1ff",
-              color: tab === t.key ? "#fff" : "var(--navy, #1c2340)",
-              boxShadow: tab === t.key ? "var(--shadow-3d, 0 6px 16px rgba(20,25,60,.18))" : "none",
+              padding: "8px 20px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 13,
+              background: on ? "var(--navy, #1c2340)" : "transparent",
+              color: on ? "#fff" : "var(--navy, #1c2340)",
             }}>{t.label}</button>
-        ))}
-      </div>
-      {tab === "acp" ? <AcpProductsTab /> : <RecordMasterTab cat={CATS[tab]} key={tab} />}
+        );
+      })}
     </div>
   );
 }
 
 /* ---------------- ACP Products (unchanged server data) ---------------- */
-function AcpProductsTab() {
+function AcpProductsTab({ tab, setTab }) {
   const [names, setNames] = useState([]);
   const [sel, setSel] = useState("");
   const [rows, setRows] = useState([]);
@@ -217,6 +226,8 @@ function AcpProductsTab() {
           <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
         </label>
       </div>
+
+      <CategoryTabs tab={tab} setTab={setTab} />
 
       <div className="stat-row">
         <StatCard label="Total Rows" value={count.rows} sub="Colour codes" color="#4a7bff" />
@@ -333,7 +344,7 @@ function AddProductModal({ onClose, onSaved, defaultName, existingNames = [], ed
 }
 
 /* ---------------- Louvers / Fins / Shapes (records-backed) ---------------- */
-function RecordMasterTab({ cat }) {
+function RecordMasterTab({ cat, tab, setTab }) {
   const [all, setAll] = useState(null);       // all records [{_id, ...data}]
   const [sel, setSel] = useState("");          // selected product/shape code
   const [q, setQ] = useState("");
@@ -432,6 +443,8 @@ function RecordMasterTab({ cat }) {
           <input type="file" accept=".csv" hidden onChange={(e) => importCsv(e.target.files[0])} />
         </label>
       </div>
+
+      <CategoryTabs tab={tab} setTab={setTab} />
 
       <div className="stat-row">
         <StatCard label="Total Rows" value={all ? all.length : "…"} sub="Colour codes" color="#4a7bff" />
