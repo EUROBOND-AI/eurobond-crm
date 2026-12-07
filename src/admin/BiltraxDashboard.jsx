@@ -47,6 +47,7 @@ export function BiltraxDashboardView({ rows, users, busy, shown, onShow, admin =
   const nav = useNavigate();
   const pf = usePlaceFilter(users);
   const [type, setType] = useState("");
+  const [fFrom, setFFrom] = useState(""), [fTo, setFTo] = useState("");   // #2 — appointment date range
 
   const list = useMemo(() => (rows || []).filter((r) => {
     if (!admin && biltraxStage(r) === "draft") return false;
@@ -56,9 +57,15 @@ export function BiltraxDashboardView({ rows, users, busy, shown, onShow, admin =
       const onlyState = pf.state && !pf.zone && !pf.hod && !pf.person;
       if (!own && !(onlyState && low(r.state) === low(pf.state))) return false;
     }
+    if (fFrom || fTo) {
+      const d = readDate(r.appointmentDate);
+      if (!d) return false;
+      if (fFrom && d < new Date(fFrom)) return false;
+      if (fTo) { const end = new Date(fTo); end.setHours(23, 59, 59, 999); if (d > end) return false; }
+    }
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [rows, admin, type, pf.zone, pf.state, pf.hod, pf.person, users]);
+  }), [rows, admin, type, pf.zone, pf.state, pf.hod, pf.person, fFrom, fTo, users]);
 
   const S = useMemo(() => {
     const by = { draft: 0, assigned: 0, processing: 0, win: 0 };
@@ -107,7 +114,15 @@ export function BiltraxDashboardView({ rows, users, busy, shown, onShow, admin =
       </>}>
       <div className="dx-filters">
         {pf.fields}
-        {pf.any && <button className="dx-btn" style={{ alignSelf: "flex-end" }} onClick={pf.clear}>Clear</button>}
+        <label style={{ display: "flex", flexDirection: "column", fontSize: 11, fontWeight: 700, color: "var(--muted)", gap: 3 }}>
+          Appt From
+          <input type="date" value={fFrom} onChange={(e) => setFFrom(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", fontSize: 12.5 }} />
+        </label>
+        <label style={{ display: "flex", flexDirection: "column", fontSize: 11, fontWeight: 700, color: "var(--muted)", gap: 3 }}>
+          Appt To
+          <input type="date" value={fTo} onChange={(e) => setFTo(e.target.value)} style={{ padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", fontSize: 12.5 }} />
+        </label>
+        {(pf.any || fFrom || fTo) && <button className="dx-btn" style={{ alignSelf: "flex-end" }} onClick={() => { pf.clear(); setFFrom(""); setFTo(""); }}>Clear</button>}
       </div>
 
       {!shown || (busy && !rows) ? <ShowGate onShow={onShow} busy={busy} what="Biltrax leads" /> : (

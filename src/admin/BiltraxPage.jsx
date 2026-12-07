@@ -38,6 +38,7 @@ export default function BiltraxPage() {
   const [fHod, setFHod] = useState("");
   const [fPerson, setFPerson] = useState("");
   const [fAppt, setFAppt] = useState("");
+  const [fFrom, setFFrom] = useState(""), [fTo, setFTo] = useState("");   // #2 — appointment date range
   const [shown, setShown] = useState(false);
   /* Draft is a lead nobody has been put on yet — deciding who takes it is the
      office team's job, so a field manager has no use for that tab and should
@@ -73,6 +74,16 @@ export default function BiltraxPage() {
     if (m) return `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}` === iso;
     return false;
   };
+  /* normalise any written date to yyyy-mm-dd so a From–To range can compare it */
+  const toIso = (raw) => {
+    const t = String(raw || "").trim();
+    if (!t) return "";
+    const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    const m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+    if (m) return `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+    return "";
+  };
 
   /* Draft = nobody on it yet · Assigned = given to someone · Processing = they
      have added a remark · Win = closed */
@@ -97,11 +108,17 @@ export default function BiltraxPage() {
        imported sheet (09-10-2026 or 09/10/2026), so the day is compared rather
        than the text. */
     if (fAppt && !sameDay(r.appointmentDate, fAppt)) return false;
+    if (fFrom || fTo) {
+      const day = toIso(r.appointmentDate);
+      if (!day) return false;
+      if (fFrom && day < fFrom) return false;
+      if (fTo && day > fTo) return false;
+    }
     if (!q.trim()) return true;
     const t = q.toLowerCase();
     return `${r.projectName} ${r.address} ${r.landmark} ${r.assignPerson}`.toLowerCase().includes(t);
-  })), [rows, shown, tab, fType, fZone, fState, fHod, fPerson, fAppt, q, users]);
-  const pager = usePager(list, 10, tab + fType + fZone + fState + fHod + fPerson + fAppt + q);
+  })), [rows, shown, tab, fType, fZone, fState, fHod, fPerson, fAppt, fFrom, fTo, q, users]);
+  const pager = usePager(list, 10, tab + fType + fZone + fState + fHod + fPerson + fAppt + fFrom + fTo + q);
 
   const save = async (data) => {
     try {
@@ -254,10 +271,14 @@ export default function BiltraxPage() {
             </>
           );
         })()}
-        <input type="date" value={fAppt} onChange={(e) => setFAppt(e.target.value)} title="Appointment date"
-          style={{ ...inp, width: 170, marginBottom: 0 }} />
+        <input type="date" value={fAppt} onChange={(e) => setFAppt(e.target.value)} title="Appointment date (exact)"
+          style={{ ...inp, width: 150, marginBottom: 0 }} />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--muted)", fontWeight: 700 }}>
+          From <input type="date" value={fFrom} onChange={(e) => setFFrom(e.target.value)} title="Appointment date from" style={{ ...inp, width: 150, marginBottom: 0 }} />
+          To <input type="date" value={fTo} onChange={(e) => setFTo(e.target.value)} title="Appointment date to" style={{ ...inp, width: 150, marginBottom: 0 }} />
+        </span>
         <button className="btn btn-primary" style={{ padding: "9px 22px", fontWeight: 700 }} onClick={() => setShown(true)}>Show</button>
-        {shown && <button className="btn btn-ghost" onClick={() => { setShown(false); setQ(""); setFType(""); setFZone(""); setFState(""); setFHod(""); setFPerson(""); setFAppt(""); }}>Clear</button>}
+        {shown && <button className="btn btn-ghost" onClick={() => { setShown(false); setQ(""); setFType(""); setFZone(""); setFState(""); setFHod(""); setFPerson(""); setFAppt(""); setFFrom(""); setFTo(""); }}>Clear</button>}
       </div>
 
       {/* status tabs */}
