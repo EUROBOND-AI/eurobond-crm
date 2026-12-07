@@ -56,7 +56,7 @@ export default function BiltraxPage() {
         const all = uu.users || [];
         setUsers(all);
         setRows(scopeRows((d.records || []).map((r) => ({ _id: r.id, ...r.data })), all,
-          ["createdBy", "assignPerson", "hod"]));
+          ["createdBy", "assignPerson", "hod"], { anyPeople: true }));
       })
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
@@ -103,7 +103,7 @@ export default function BiltraxPage() {
     if (fZone && !recordMatchesPlace(r, users, { zone: fZone })) return false;
     if (fState && (r.state || "").trim().toLowerCase() !== fState.trim().toLowerCase()) return false;
     if (fHod && (r.hod || "") !== fHod) return false;
-    if (fPerson && (r.assignPerson || "") !== fPerson) return false;
+    if (fPerson) { const ap = Array.isArray(r.assignPersons) && r.assignPersons.length ? r.assignPersons : [r.assignPerson].filter(Boolean); if (!ap.includes(fPerson)) return false; }
     /* An appointment date arrives either from the form (2026-10-09) or from an
        imported sheet (09-10-2026 or 09/10/2026), so the day is compared rather
        than the text. */
@@ -358,7 +358,7 @@ export default function BiltraxPage() {
                 <td style={td}>{r.professional2 || "—"}</td>
                 <td style={td}>{r.professional3 || "—"}</td>
                 <td style={td}>{r.professional4 || "—"}</td>
-                <td style={td}>{r.assignPerson || "—"}</td>
+                <td style={td}>{(Array.isArray(r.assignPersons) && r.assignPersons.length ? r.assignPersons.join(", ") : r.assignPerson) || "—"}</td>
                 {/* who sent it — older rows never stored it, so the person who
                     re-assigned or first entered it stands in */}
                 <td style={td}>{r.assignedBy || r.reassignedBy || r.createdBy || "—"}</td>
@@ -498,7 +498,8 @@ function BiltraxView({ r, onClose }) {
       {rowLine("Associated Companies", r.associatedCompanies)}
       {rowLine("Building Use", r.buildingUse)}
       {[1, 2, 3, 4].map((n) => rowLine(`Professional Detail ${n}`, r[`professional${n}`]))}
-      {rowLine("Assign Person", r.assignPerson)}
+      {rowLine(Array.isArray(r.assignPersons) && r.assignPersons.length > 1 ? "Assign Persons" : "Assign Person",
+        Array.isArray(r.assignPersons) && r.assignPersons.length ? r.assignPersons.join(", ") : r.assignPerson)}
       {rowLine("HOD", r.hod)}
       {rowLine("Assigned Date", r.assignedDate)}
       {r.biltraxType === "Appointment" && rowLine("Appointment Date", r.appointmentDate)}
@@ -677,36 +678,45 @@ function BiltraxAssign({ rows, users, reassign, onClose, onDone }) {
   const me = auth.user || {};
   const people = visibleUsers(users).filter((u) => u.status == 1);
   const [q, setQ] = useState("");
-  const [pick, setPick] = useState("");
+  /* multi-mention: one project can be worked by two or three people, each with
+     their own follow-ups. Start from whoever is already on the row. */
+  const [pick, setPick] = useState(() => {
+    const first = rows[0] || {};
+    const cur = Array.isArray(first.assignPersons) && first.assignPersons.length ? first.assignPersons : (first.assignPerson ? [first.assignPerson] : []);
+    return rows.length === 1 ? [...cur] : [];
+  });
   const [remark, setRemark] = useState("");
   const [busy, setBusy] = useState(false);
+  const togglePick = (nm) => setPick((s) => (s.includes(nm) ? s.filter((x) => x !== nm) : [...s, nm]));
 
   const ql = q.trim().toLowerCase();
   const opts = people.filter((u) => !ql || `${u.name} ${u.code || ""} ${u.role || ""}`.toLowerCase().includes(ql));
 
   const go = async () => {
-    if (!pick) { alert("Select a person"); return; }
+    if (!pick.length) { alert("Select at least one person"); return; }
     if (reassign && !remark.trim()) { alert("Please enter a reason for re-assigning"); return; }
     setBusy(true);
-    const u = people.find((x) => x.name === pick);
+    const first = people.find((x) => x.name === pick[0]);
     const today = new Date().toLocaleDateString("en-GB");
     try {
       for (const r of rows) {
         await api.update("biltrax", r._id, {
-          ...r, assignPerson: pick, hod: u?.manager || r.hod || "",
+          ...r, assignPersons: pick, assignPerson: pick[0], hod: first?.manager || r.hod || "",
           /* who handed it over — the row showed who it went to but never who
              sent it, so nobody could tell where an assignment came from */
           assignedBy: me.name || r.assignedBy || "",
           assignedDate: today, status: r.status === "Win" ? r.status : "Assigned",
           ...(reassign ? { reassigned: true, reassignedBy: me.name || "", reassignRemark: remark.trim(), reassignAt: today } : {}),
         });
-        try {
-          await api.create("notification", {
-            title: reassign ? "Biltrax Re-Assigned" : "Biltrax Project Assigned",
-            message: `${r.projectName || "A project"} has been ${reassign ? "re-assigned" : "assigned"} to you.${remark.trim() ? " " + remark.trim() : ""}`,
-            to: pick, link: "/app/biltrax", at: new Date().toISOString(),
-          });
-        } catch {}
+        for (const to of pick) {
+          try {
+            await api.create("notification", {
+              title: reassign ? "Biltrax Re-Assigned" : "Biltrax Project Assigned",
+              message: `${r.projectName || "A project"} has been ${reassign ? "re-assigned" : "assigned"} to you.${remark.trim() ? " " + remark.trim() : ""}`,
+              to, link: "/app/biltrax", at: new Date().toISOString(),
+            });
+          } catch {}
+        }
       }
       onDone(); onClose();
     } catch (e) { alert(e.message); setBusy(false); }
@@ -715,14 +725,18 @@ function BiltraxAssign({ rows, users, reassign, onClose, onDone }) {
   return (
     <Modal title={`${reassign ? "Re-Assign" : "Assign"} ${rows.length > 1 ? `${rows.length} projects` : rows[0]?.projectName || "project"}`} onClose={onClose}>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name / code…" style={inp} />
+      <div style={{ fontSize: 11.5, color: "var(--muted)", marginBottom: 6 }}>Tap to select one or more people ({pick.length} selected)</div>
       <div style={{ maxHeight: 230, overflowY: "auto", marginBottom: 12 }}>
         {opts.map((u) => (
-          <div key={u.id} onClick={() => setPick(u.name)}
-            style={{ padding: "9px 11px", borderRadius: 9, cursor: "pointer", marginBottom: 5,
-              border: pick === u.name ? "1.5px solid var(--navy)" : "1px solid #eef1f8",
-              background: pick === u.name ? "#f2f6ff" : "#fff" }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>{u.name}</div>
-            <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{[u.code, u.role, u.city].filter(Boolean).join(" · ")}</div>
+          <div key={u.id} onClick={() => togglePick(u.name)}
+            style={{ padding: "9px 11px", borderRadius: 9, cursor: "pointer", marginBottom: 5, display: "flex", alignItems: "center", gap: 10,
+              border: pick.includes(u.name) ? "1.5px solid var(--navy)" : "1px solid #eef1f8",
+              background: pick.includes(u.name) ? "#f2f6ff" : "#fff" }}>
+            <input type="checkbox" readOnly checked={pick.includes(u.name)} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{u.name}</div>
+              <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{[u.code, u.role, u.city].filter(Boolean).join(" · ")}</div>
+            </div>
           </div>
         ))}
         {opts.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: 8 }}>No matching person.</div>}

@@ -10,6 +10,10 @@ const inp = { width: "100%", marginBottom: 10, padding: "9px 11px", borderRadius
 const lbl = { fontSize: 12, fontWeight: 700 };
 
 const CU = () => auth.user || {};
+/* a project can be mentioned to several people now (assignPersons), so each of
+   them sees it — not only the first */
+const mineBiltrax = (r, me) =>
+  (Array.isArray(r.assignPersons) && r.assignPersons.length ? r.assignPersons.includes(me) : r.assignPerson === me);
 const card = { background: "#fff", borderRadius: 12, padding: 12, marginBottom: 9, boxShadow: "var(--shadow)" };
 const line = (k, v) => v ? (
   <div key={k} style={{ display: "flex", gap: 8, padding: "6px 0", borderBottom: "1px solid #f2f4fa", fontSize: 12.5 }}>
@@ -31,7 +35,7 @@ export default function BiltraxList() {
 
   const reload = () => api.list("biltrax", false).then((d) => {
     const me = CU().name;
-    setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => r.assignPerson === me));
+    setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => mineBiltrax(r, me)));
   }).catch(() => {});
 
   /* send everything we know into a new customer entry */
@@ -54,7 +58,7 @@ export default function BiltraxList() {
   const loadBiltrax = () => {
     api.list("biltrax", false).then((d) => {
       const me = CU().name;
-      const mine = (d.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => r.assignPerson === me);
+      const mine = (d.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => mineBiltrax(r, me));
       setRows(mine);
       /* evening before, that morning, 1 hour and 10 minutes before */
       mine.filter((r) => r.biltraxType === "Appointment" && r.appointmentDate && r.status !== "Win")

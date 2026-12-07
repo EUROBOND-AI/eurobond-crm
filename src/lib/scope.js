@@ -164,7 +164,9 @@ export function recordPeople(r) {
   if (Array.isArray(row.assigneeList) && row.assigneeList.length) out.push(...row.assigneeList);
   else if (row.assignee) out.push(...String(row.assignee).split(","));
   if (Array.isArray(row.salesPersons) && row.salesPersons.length) out.push(...row.salesPersons);
-  for (const k of ["assignedTo", "createdBy", "salesPerson", "specPerson", "passto"]) {
+  /* Biltrax multi-mention: a project can be worked by several people */
+  if (Array.isArray(row.assignPersons) && row.assignPersons.length) out.push(...row.assignPersons);
+  for (const k of ["assignedTo", "createdBy", "salesPerson", "specPerson", "passto", "assignPerson"]) {
     if (row[k]) out.push(...String(row[k]).split(",")); // split handles multi-person joined strings
   }
   return [...new Set(out.map((x) => String(x).trim()).filter(Boolean))];
