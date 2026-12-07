@@ -29,6 +29,7 @@ export default function AttendanceSheet() {
   const [userF, setUserF] = useState("All Users");
   const [dFrom, setDFrom] = useState("");
   const [dTo, setDTo] = useState("");
+  const [showInactive, setShowInactive] = useState(false);   // include resigned/inactive employees
   const [users, setUsers] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -51,8 +52,8 @@ export default function AttendanceSheet() {
        by their state below. */
     Promise.all([api.listUsers(), api.attList(from, to), api.list("leave", false), api.holidaysAll().catch(() => ({ holidays: [] }))])
       .then(([u, a, l, h]) => {
+        /* keep inactive too; the Include-inactive toggle decides who is shown */
         setUsers(visibleUsers(u.users || [])
-          .filter((x) => Number(x.status) !== 0)
           .filter((x) => !/^admin$/i.test(String(x.role || "").trim())));
         setSessions(a.sessions || []);
         setLeaves((l.records || []).map((r) => r.data));
@@ -136,10 +137,11 @@ export default function AttendanceSheet() {
 
   /* #7 — Zone → State → HOD → User cascade: each list narrowed by the one above */
   const low = (x) => String(x || "").trim().toLowerCase();
-  const inZone = useMemo(() => (zoneF !== "All Zones" ? (users || []).filter((u) => u.zone === zoneF) : (users || [])), [users, zoneF]);
+  const baseUsers = useMemo(() => (showInactive ? (users || []) : (users || []).filter((u) => Number(u.status) !== 0)), [users, showInactive]);
+  const inZone = useMemo(() => (zoneF !== "All Zones" ? baseUsers.filter((u) => u.zone === zoneF) : baseUsers), [baseUsers, zoneF]);
   const inState = useMemo(() => (stateF !== "All States" ? inZone.filter((u) => [u.state, ...String(u.states || "").split(",")].map(low).includes(low(stateF))) : inZone), [inZone, stateF]);
   const inHod = useMemo(() => (hodF !== "All HOD" ? inState.filter((u) => u.manager === hodF) : inState), [inState, hodF]);
-  const zones = useMemo(() => ["All Zones", ...[...new Set((users || []).map((u) => u.zone).filter(Boolean))].sort()], [users]);
+  const zones = useMemo(() => ["All Zones", ...[...new Set(baseUsers.map((u) => u.zone).filter(Boolean))].sort()], [baseUsers]);
   const states = useMemo(() => ["All States", ...[...new Set(inZone.flatMap((u) => [u.state, ...String(u.states || "").split(",")]).map((x) => String(x || "").trim()).filter(Boolean))].sort()], [inZone]);
   const hods = useMemo(() => ["All HOD", ...[...new Set(inState.map((u) => u.manager).filter(Boolean))].sort()], [inState]);
   const userNames = useMemo(() => ["All Users", ...inHod.map((u) => u.name).sort()], [inHod]);
@@ -154,7 +156,7 @@ export default function AttendanceSheet() {
 
   const grid = useMemo(() => {
     if (!users) return null;
-    let filtered = users;
+    let filtered = baseUsers;
     if (zoneF !== "All Zones") filtered = filtered.filter((u) => u.zone === zoneF);
     if (stateF !== "All States") filtered = filtered.filter((u) => [u.state, ...String(u.states || "").split(",")].map(low).includes(low(stateF)));
     if (hodF !== "All HOD") filtered = filtered.filter((u) => u.manager === hodF);
@@ -172,7 +174,7 @@ export default function AttendanceSheet() {
       }
       return { u, cells, totals: { p, t, wfh, l, ho, s, a, present: p + t + wfh, total: p + t + wfh + l + ho + s } };
     });
-  }, [users, sessMap, leaveMap, holidaysByDate, month, zoneF, stateF, hodF, userF]);
+  }, [users, baseUsers, sessMap, leaveMap, holidaysByDate, month, zoneF, stateF, hodF, userF]);
 
   const exportCsv = () => {
     if (!grid) return;
@@ -242,6 +244,10 @@ export default function AttendanceSheet() {
           <select value={stateF} onChange={(e) => { setStateF(e.target.value); setHodF("All HOD"); setUserF("All Users"); }} style={selS}>{states.map((z) => <option key={z}>{z}</option>)}</select>
           <select value={hodF} onChange={(e) => { setHodF(e.target.value); setUserF("All Users"); }} style={selS}>{hods.map((c) => <option key={c}>{c}</option>)}</select>
           <select value={userF} onChange={(e) => setUserF(e.target.value)} style={selS}>{userNames.map((n) => <option key={n}>{n}</option>)}</select>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "var(--ink)", cursor: "pointer" }}>
+            <input type="checkbox" checked={showInactive} onChange={(e) => { setShowInactive(e.target.checked); setStateF("All States"); setHodF("All HOD"); setUserF("All Users"); }} />
+            Include inactive
+          </label>
           <button className="btn btn-ghost" onClick={load} disabled={busy} style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <RefreshCw size={14} className={busy ? "spin" : ""} /> Refresh
           </button>

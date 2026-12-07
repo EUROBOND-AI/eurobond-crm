@@ -83,10 +83,13 @@ export default function FormalitiesPage({ kind = "joining" }) {
 
   /* Zone → State → HOD → User cascade */
   const [fZone, setFZone] = useState(""), [fState, setFState] = useState(""), [fHod, setFHod] = useState(""), [fUser, setFUser] = useState("");
+  const [showInactive, setShowInactive] = useState(false);   // include resigned/inactive employees
 
   useEffect(() => {
     setFZone(""); setFState(""); setFHod(""); setFUser(""); setShown(false); setRows(null);
-    api.listUsers().then((uu) => setUsers(visibleUsers(uu.users || []).filter((u) => u.status == 1))).catch(() => {});
+    /* load everyone (including resigned/inactive); the Inactive toggle decides
+       who is shown, since exit formalities are often for resigned staff */
+    api.listUsers().then((uu) => setUsers(visibleUsers(uu.users || []))).catch(() => {});
   }, [kind]);
 
   const load = () => {
@@ -97,10 +100,11 @@ export default function FormalitiesPage({ kind = "joining" }) {
       .finally(() => setBusy(false));
   };
 
-  const inZone = fZone ? users.filter((u) => low(u.zone) === low(fZone)) : users;
+  const baseUsers = showInactive ? users : users.filter((u) => Number(u.status) === 1);
+  const inZone = fZone ? baseUsers.filter((u) => low(u.zone) === low(fZone)) : baseUsers;
   const inState = fState ? inZone.filter((u) => [u.state, ...String(u.states || "").split(",")].map(low).includes(low(fState))) : inZone;
   const inHod = fHod ? inState.filter((u) => low(u.manager) === low(fHod)) : inState;
-  const zones = [...new Set(users.map((u) => u.zone).filter(Boolean))].sort();
+  const zones = [...new Set(baseUsers.map((u) => u.zone).filter(Boolean))].sort();
   const states = [...new Set(inZone.flatMap((u) => [u.state, ...String(u.states || "").split(",")]).map((x) => String(x || "").trim()).filter(Boolean))].sort();
   const hods = [...new Set(inState.filter((u) => `${u.role || ""} ${u.designation || ""}`.toLowerCase().includes("hod")).map((u) => u.name))].sort();
   const userNames = [...new Set(inHod.map((u) => u.name).filter(Boolean))].sort();
@@ -134,6 +138,10 @@ export default function FormalitiesPage({ kind = "joining" }) {
         <select value={fState} onChange={(e) => { setFState(e.target.value); setFHod(""); setFUser(""); }} style={sel}><option value="">All States</option>{states.map((s) => <option key={s}>{s}</option>)}</select>
         <select value={fHod} onChange={(e) => { setFHod(e.target.value); setFUser(""); }} style={sel}><option value="">All HOD</option>{hods.map((h) => <option key={h}>{h}</option>)}</select>
         <select value={fUser} onChange={(e) => setFUser(e.target.value)} style={sel}><option value="">All Users</option>{userNames.map((u) => <option key={u}>{u}</option>)}</select>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "var(--ink)", cursor: "pointer" }}>
+          <input type="checkbox" checked={showInactive} onChange={(e) => { setShowInactive(e.target.checked); setFState(""); setFHod(""); setFUser(""); }} />
+          Include inactive
+        </label>
         <button className="btn btn-primary" style={{ padding: "8px 20px", fontWeight: 700 }} onClick={load}>Show</button>
       </div>
 
@@ -168,7 +176,7 @@ export default function FormalitiesPage({ kind = "joining" }) {
         </>
       )}
 
-      {adding && <AddModal cfg={cfg} users={users} existing={rows || []} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+      {adding && <AddModal cfg={cfg} users={baseUsers} existing={rows || []} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
       {open && <DetailModal cfg={cfg} rec={open} me={me} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load(); }} />}
     </div>
   );
