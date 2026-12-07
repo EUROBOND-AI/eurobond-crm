@@ -939,7 +939,14 @@ function AdminEnquiryView({ r, onClose }) {
     ...remarks.map((x) => ({ by: x.by, kind: "Remark", at: x.at, ts: x.ts || 0, text: (x.remark || "") + (x.nextDate ? `  →  next ${x.nextType || "call"} ${x.nextDate}${x.nextTime ? " " + x.nextTime : ""}` : "") })),
     ...chat.map((x) => ({ by: x.by, kind: x.admin ? "Admin" : "Message", at: x.at, ts: x.ts || 0, text: x.text || "" })),
   ].sort((a, b) => (a.ts || 0) - (b.ts || 0));
-  const isPdf = r.winInvoice && String(r.winInvoice).match(/\.pdf$/i);
+  /* every invoice attached to this win, not just the first. A win can be
+     billed against more than one invoice; they live in winInvoices, while the
+     single winInvoice only ever held the first — so the rest never showed. */
+  const winList = (Array.isArray(r.winInvoices) && r.winInvoices.length
+    ? r.winInvoices.map((x) => (typeof x === "string" ? { url: x } : x))
+    : (r.winInvoice ? [{ url: r.winInvoice, sqm: r.winSqm, amount: r.winAmount, at: r.winAt }] : []))
+    .filter((x) => x && x.url)
+    .filter((x, i, a) => a.findIndex((y) => y.url === x.url) === i);   // drop duplicates
   return (
     <div className="modal-mask" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
@@ -980,13 +987,22 @@ function AdminEnquiryView({ r, onClose }) {
             {row("Order (Sq. Meter)", r.winSqm)}
             {row("Amount", r.winAmount ? `₹${r.winAmount}` : "")}
             {row("Won At", r.winAt)}
-            {r.winInvoice && (
+            {winList.length > 0 && (
               <div style={{ marginTop: 10 }}>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>Invoice / PO Attachment</div>
-                {isPdf
-                  ? <span onClick={() => window.dispatchEvent(new CustomEvent("crm-lightbox", { detail: r.winInvoice }))} style={{ color: "var(--accent)", fontWeight: 700, cursor: "pointer" }}>📄 View PDF</span>
-                  : <img src={r.winInvoice} alt="invoice" onClick={() => window.dispatchEvent(new CustomEvent("crm-lightbox", { detail: r.winInvoice }))} style={{ width: 120, borderRadius: 8, cursor: "pointer", border: "1px solid #cfe8d8" }} />}
-                <a href={r.winInvoice} download style={{ display: "inline-block", marginLeft: 12, color: "#0f7a44", fontWeight: 700, fontSize: 12.5 }}>⬇ Download</a>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>Invoice / PO Attachment{winList.length > 1 ? `s (${winList.length})` : ""}</div>
+                {winList.map((inv, i) => {
+                  const pdf = String(inv.url).match(/\.pdf$/i);
+                  return (
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0", borderTop: i ? "1px solid #cfe8d8" : "none" }}>
+                      {winList.length > 1 && <span style={{ fontSize: 11.5, fontWeight: 800, color: "#0f7a44", minWidth: 18 }}>#{i + 1}</span>}
+                      {pdf
+                        ? <span onClick={() => window.dispatchEvent(new CustomEvent("crm-lightbox", { detail: inv.url }))} style={{ color: "var(--accent)", fontWeight: 700, cursor: "pointer" }}>📄 View PDF</span>
+                        : <img src={inv.url} alt="invoice" onClick={() => window.dispatchEvent(new CustomEvent("crm-lightbox", { detail: inv.url }))} style={{ width: 90, borderRadius: 8, cursor: "pointer", border: "1px solid #cfe8d8" }} />}
+                      {(inv.sqm || inv.amount) ? <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{inv.sqm ? `${inv.sqm} sqm` : ""}{inv.amount ? ` · ₹${inv.amount}` : ""}</span> : null}
+                      <a href={inv.url} download style={{ marginLeft: "auto", color: "#0f7a44", fontWeight: 700, fontSize: 12.5 }}>⬇ Download</a>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

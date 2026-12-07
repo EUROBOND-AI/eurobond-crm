@@ -1590,6 +1590,26 @@ function AdminProjectView({ rec, onClose }) {
           </div>
         ))}
 
+        {/* Spec↔Sales keep their follow-up as a message thread rather than
+            replies/followups, so show that here too (with the reject remark) */}
+        {d.rejectRemark && (
+          <div style={{ marginTop: 8, borderLeft: "3px solid #c03636", background: "#fff5f5", borderRadius: 7, padding: "7px 10px" }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: "#c03636" }}>Rejection Remark</div>
+            <div style={{ fontSize: 12.5 }}>{d.rejectRemark}</div>
+          </div>
+        )}
+        {(d.thread || []).length > 0 && <h4 style={{ margin: "14px 0 6px" }}>Followup / Remarks ({d.thread.length})</h4>}
+        {(d.thread || []).slice().reverse().map((m, i) => (
+          <div key={i} style={{ borderLeft: "3px solid #1f9d55", background: "#f7fdf9", borderRadius: 7, padding: "7px 10px", marginBottom: 5 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700 }}>{m.by || "—"}</div>
+            {m.text && <div style={{ fontSize: 12.5 }}>{m.text}</div>}
+            {m.at && <div style={{ fontSize: 10.5, color: "#8a93a8" }}>{m.at}</div>}
+            {showPics && real(m.doc) && (/\.pdf($|\?)/i.test(String(m.doc))
+              ? <button className="btn btn-soft" style={{ padding: "3px 9px", fontSize: 11, marginTop: 4 }} onClick={() => openAtt(m.doc)}>📄 PDF</button>
+              : <img src={m.doc} alt="" loading="lazy" onClick={() => openAtt(m.doc)} style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 7, marginTop: 4, cursor: "pointer" }} />)}
+          </div>
+        ))}
+
         {showPics && atts.length > 0 && (
           <>
             <h4 style={{ margin: "14px 0 6px" }}>Photo{atts.length > 1 ? `s (${atts.length})` : ""}</h4>
