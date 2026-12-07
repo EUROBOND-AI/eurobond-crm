@@ -21,8 +21,8 @@ const SUB_SOURCES = LEAD_SOURCES.filter((x) => x !== EXPORT_SOURCE);
 const UOMS = ["Sq.Mtr", "Sq.Ft", "Nos", "Kg", "Ton", "Sheet"];
 
 /* enquiry date (yyyy-mm-dd) for range filter */
-const statusBg = (s) => { const st = (s || "pending").toLowerCase(); return st === "win" ? "#e5f9f1" : st === "assigned" ? "#e8f0ff" : st === "processing" ? "#f3efff" : st === "spam" ? "#fdecec" : "#fef3e2"; };
-const statusFg = (s) => { const st = (s || "pending").toLowerCase(); return st === "win" ? "#059669" : st === "assigned" ? "#2563eb" : st === "processing" ? "#6c5ce7" : st === "spam" ? "#c0392b" : "#c07f00"; };
+const statusBg = (s) => { const st = (s || "pending").toLowerCase(); return st === "win" ? "#e5f9f1" : st === "loss" ? "#fdecec" : st === "assigned" ? "#e8f0ff" : st === "processing" ? "#f3efff" : st === "spam" ? "#fdecec" : "#fef3e2"; };
+const statusFg = (s) => { const st = (s || "pending").toLowerCase(); return st === "win" ? "#059669" : st === "loss" ? "#c0392b" : st === "assigned" ? "#2563eb" : st === "processing" ? "#6c5ce7" : st === "spam" ? "#c0392b" : "#c07f00"; };
 /* When the enquiry came in.
 
    IndiaMART records carry it; older ones only have the row's own timestamp,
@@ -195,7 +195,7 @@ export default function EnquiryPage() {
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
-  const TABS = ["Enquiries", "Pending to Assign", "Assigned", "Processing", "Pending", "Spam", "Duplicate", "Reassign", "Win"];
+  const TABS = ["Enquiries", "Pending to Assign", "Assigned", "Processing", "Pending", "Spam", "Duplicate", "Reassign", "Win", "Loss"];
 
   /* the oldest date currently pulled from the server; lets a plain load()
      after assign / delete / sync keep whatever window the admin last opened */
@@ -267,16 +267,17 @@ export default function EnquiryPage() {
       /* nobody on it yet. Spam and closed ones are not waiting to be given to
          anyone, so they stay out of this list. */
       case "Pending to Assign":
-        return !assignedTo && st !== "spam" && st !== "win";
+        return !assignedTo && st !== "spam" && st !== "win" && st !== "loss";
       case "Assigned": return st === "assigned";
       /* they have entered a remark or a next call — it is moving */
-      case "Processing": return st === "processing" || (!!assignedTo && heardBack(r) && st !== "spam" && st !== "win");
+      case "Processing": return st === "processing" || (!!assignedTo && heardBack(r) && st !== "spam" && st !== "win" && st !== "loss");
       /* given to someone and still not a word back from them */
-      case "Pending": return !!assignedTo && !heardBack(r) && st !== "spam" && st !== "win";
+      case "Pending": return !!assignedTo && !heardBack(r) && st !== "spam" && st !== "win" && st !== "loss";
       case "Spam": return st === "spam";
       case "Duplicate": return dup;
       case "Reassign": return !!r.reassigned;
       case "Win": return st === "win";
+      case "Loss": return st === "loss";
       default: return true;
     }
   };
@@ -1005,6 +1006,14 @@ function AdminEnquiryView({ r, onClose }) {
                 })}
               </div>
             )}
+          </div>
+        )}
+        {r.status === "Loss" && (
+          <div style={{ marginTop: 14, background: "#fdecec", borderRadius: 12, padding: 14 }}>
+            <div style={{ fontWeight: 800, color: "#c0392b", marginBottom: 8 }}>⚑ Lost</div>
+            {row("Reason", r.lossRemark)}
+            {r.lostBy ? row("Marked By", r.lostBy) : null}
+            {r.lostAt ? row("Lost At", r.lostAt) : null}
           </div>
         )}
         {(timeline.length > 0 || r.lastRemark) && (

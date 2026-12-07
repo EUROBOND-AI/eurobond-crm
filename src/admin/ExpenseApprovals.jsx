@@ -756,7 +756,11 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
                         style={{ width: 92, padding: "5px 7px", borderRadius: 7, border: "1px solid var(--line)", fontSize: 12 }} />
                     )}
                   </td>
-                  <td style={{ padding: "8px 10px" }}>{it.photo ? <span onClick={() => openLightbox(it.photo)} style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 700 }}>View</span> : "—"}</td>
+                  <td style={{ padding: "8px 10px" }}>{(() => {
+                    const atts = Array.isArray(it.attachments) && it.attachments.length ? it.attachments : (it.photo ? [it.photo] : []);
+                    if (!atts.length) return "—";
+                    return atts.map((u, k) => <span key={k} onClick={() => openLightbox(u)} style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 700, marginRight: 8 }}>View{atts.length > 1 ? ` ${k + 1}` : ""}</span>);
+                  })()}</td>
                   {r.status === "Submitted" && canDecide && !editing && (
                     <td style={{ padding: "8px 10px", textAlign: "center" }}>
                       <button onClick={() => toggleReject(i)} style={{ padding: "4px 10px", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 11, fontWeight: 700, background: rejectedIdx.has(i) ? "#c03636" : "#fdecec", color: rejectedIdx.has(i) ? "#fff" : "#c03636" }}>

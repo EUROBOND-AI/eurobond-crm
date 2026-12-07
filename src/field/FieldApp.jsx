@@ -2351,7 +2351,8 @@ function FieldExpenseNew({ add }) {
   const ed = EXP_EDIT.data;
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState(ed || { date: today, km: "", station: "", category: "", amount: "", desc: "", description: "" });
-  const [doc, setDoc] = useState(ed?.photo || "");
+  /* several bills/documents per expense, not just one */
+  const [docs, setDocs] = useState(ed?.attachments?.length ? ed.attachments : (ed?.photo ? [ed.photo] : []));
   /* areas of my state, with their A/B/C tier — used for Origin to Destination */
   const [areaRows, setAreaRows] = useState([]);
   /* pull the distance already recorded by attendance tracking for that day, so
@@ -2387,7 +2388,7 @@ function FieldExpenseNew({ add }) {
   const upload = async (file) => {
     if (!file) return;
     setBusy(true);
-    try { const u = await api.uploadPhoto(file, "expense"); setDoc(u.url); }
+    try { const u = await api.uploadPhoto(file, "expense"); setDocs((d) => [...d, u.url]); }
     catch (e) { alert("Upload failed: " + e.message); }
     setBusy(false);
   };
@@ -2410,7 +2411,7 @@ function FieldExpenseNew({ add }) {
       /* the extra Description line — it was never written to the draft, so it
          could not reach the statement, the admin view or the PDF */
       description: f.description || "",
-      ...(doc ? { photo: doc } : {}),
+      ...(docs.length ? { photo: docs[0], attachments: docs } : {}),
     };
     if (ed && ed._id) { try { await api.update("expense", ed._id, rec); } catch (e) { alert(e.message); return; } }
     else { add(rec); }
@@ -2458,10 +2459,16 @@ function FieldExpenseNew({ add }) {
         <textarea rows={2} value={f.description || ""} onChange={(e) => setF({ ...f, description: e.target.value })}
           placeholder="Any extra detail" style={{ width: "100%", marginBottom: 12 }} />
 
-        <label>Bill / Document</label>
-        <input type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => upload(e.target.files[0])} style={{ marginBottom: 8 }} />
+        <label>Bills / Documents / Attachments</label>
+        <input type="file" accept="image/*,application/pdf" onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} style={{ marginBottom: 8 }} />
         {busy && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Uploading…</div>}
-        {doc && <div style={{ fontSize: 12, color: "#1f9d55", marginBottom: 8 }}>✓ Bill attached <span onClick={() => openAppPhoto(doc)} style={{ color: "var(--accent)", cursor: "pointer", marginLeft: 6 }}>View</span></div>}
+        {docs.map((u, i) => (
+          <div key={i} style={{ fontSize: 12, color: "#1f9d55", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
+            ✓ Attachment {i + 1}
+            <span onClick={() => openAppPhoto(u)} style={{ color: "var(--accent)", cursor: "pointer" }}>View</span>
+            <span onClick={() => setDocs((d) => d.filter((_, j) => j !== i))} style={{ color: "#c0392b", cursor: "pointer" }}>Remove</span>
+          </div>
+        ))}
 
         <button className="f-submit" style={{ width: "100%" }} disabled={!f.date || !f.amount || Number(f.amount) <= 0 || !String(f.desc || "").trim() || busy} onClick={saveDraft}>
           {ed ? "Update Draft" : "Save as Draft"}
@@ -7096,7 +7103,7 @@ function FieldEnquiry() {
                 nav("/app/followup/new");
               }} style={enqBtn("#0f7a44", "#e7f7ef")}>👤 Move to Customer</button>
               {/* stays after the win so a second invoice can be added later */}
-              <button onClick={() => setWinFor(r)} style={enqBtn("#0f7a44", "#e5f9f1")}>{r.status === "Win" ? "➕ Invoice" : "🏆 Win"}</button>
+              <button onClick={() => setWinFor(r)} style={r.status === "Loss" ? enqBtn("#c0392b", "#fdecec") : enqBtn("#0f7a44", "#e5f9f1")}>{r.status === "Win" ? "➕ Invoice" : r.status === "Loss" ? "⚑ Lost" : "⚑ Status"}</button>
             </div>
           </div>
         ))}
@@ -7396,33 +7403,69 @@ function EnquiryDetailView({ r, onClose, onDone }) {
 
 /* Enquiry Win — Sq.Meter + invoice (photo/PDF), like quotation win */
 function EnquiryWin({ r, onClose, onDone }) {
+  /* one button, two outcomes: Win (order booked) or Loss (deal lost). Adding an
+     invoice to an already-won enquiry keeps the Win side. */
+  const [mode, setMode] = useState(r.status === "Loss" ? "Loss" : "Win");
   const [sqm, setSqm] = useState("");
   const [amount, setAmount] = useState("");
   const [file, setFile] = useState(null);
+  const [lossRemark, setLossRemark] = useState(r.lossRemark || "");
   const [busy, setBusy] = useState(false);
+  const alreadyWon = r.status === "Win";
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 300, display: "grid", placeItems: "center", padding: 16 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 400, padding: 20 }}>
-        <h3 style={{ marginTop: 0, fontSize: 16 }}>{r.status === "Win" ? "➕ Add Invoice" : "Mark as Win 🏆"}</h3>
-        <WinEntries rec={r} />
-        <label style={{ fontSize: 12.5, fontWeight: 700 }}>Order (Sq. Meter)</label>
-        <input inputMode="decimal" value={sqm} onChange={(e) => setSqm(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 250" style={{ width: "100%", marginBottom: 12, padding: "9px 11px", borderRadius: 9, border: "1px solid #d7dcef" }} />
-        <label style={{ fontSize: 12.5, fontWeight: 700 }}>Amount (₹)</label>
-        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 875000" style={{ width: "100%", marginBottom: 12, padding: "9px 11px", borderRadius: 9, border: "1px solid #d7dcef" }} />
-        <label style={{ fontSize: 12.5, fontWeight: 700 }}>Invoice / PO (photo or PDF)</label>
-        <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0])} style={{ width: "100%", marginBottom: 14, fontSize: 12.5 }} />
+        <h3 style={{ marginTop: 0, fontSize: 16 }}>{alreadyWon ? "➕ Add Invoice" : "Update Status"}</h3>
+        {!alreadyWon && (
+          <div style={{ display: "flex", gap: 6, background: "#eef1ff", borderRadius: 9, padding: 3, marginBottom: 14 }}>
+            {["Win", "Loss"].map((m) => (
+              <button key={m} type="button" onClick={() => setMode(m)}
+                style={{ flex: 1, padding: "8px 6px", borderRadius: 7, border: "none", fontWeight: 800, fontSize: 12.5,
+                  background: mode === m ? (m === "Win" ? "#0f7a44" : "#c0392b") : "transparent", color: mode === m ? "#fff" : "var(--navy)" }}>
+                {m === "Win" ? "🏆 Win" : "⚑ Loss"}
+              </button>
+            ))}
+          </div>
+        )}
+        {mode === "Win" ? (
+          <>
+            <WinEntries rec={r} />
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Order (Sq. Meter)</label>
+            <input inputMode="decimal" value={sqm} onChange={(e) => setSqm(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 250" style={{ width: "100%", marginBottom: 12, padding: "9px 11px", borderRadius: 9, border: "1px solid #d7dcef" }} />
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Amount (₹)</label>
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 875000" style={{ width: "100%", marginBottom: 12, padding: "9px 11px", borderRadius: 9, border: "1px solid #d7dcef" }} />
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Invoice / PO (photo or PDF)</label>
+            <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0])} style={{ width: "100%", marginBottom: 14, fontSize: 12.5 }} />
+          </>
+        ) : (
+          <>
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Reason for loss</label>
+            <textarea rows={4} value={lossRemark} onChange={(e) => setLossRemark(e.target.value)} placeholder="Why was this lost? (price, competitor, no response…)" style={{ width: "100%", marginBottom: 14, padding: "9px 11px", borderRadius: 9, border: "1px solid #d7dcef", fontSize: 13 }} />
+          </>
+        )}
         <div style={{ display: "flex", gap: 8 }}>
           <button onClick={onClose} style={{ flex: 1, padding: 10, borderRadius: 9, border: "1px solid #d7dcef", background: "#fff", fontWeight: 700 }}>Cancel</button>
-          <button disabled={busy || !sqm} onClick={async () => {
-            setBusy(true);
-            try {
-              let invoiceUrl = "";
-              if (file) invoiceUrl = (await api.uploadPhoto(file, "enquiry")).url;
-              await api.update("enquiry", r._id, { ...r, status: "Win", ...winAppend(r, { sqm, amount, url: invoiceUrl }) });
-              try { await api.create("notification", { title: "Enquiry Won 🎉", message: `${CU().name} won ${r.company || r.customer} (${sqm} Sq.Mtr${amount ? ", ₹" + amount : ""})`, forRole: "Admin", link: "/admin/sfa/enquiry", at: new Date().toISOString() }); } catch {}
-              onDone(); onClose();
-            } catch (e) { alert(e.message); setBusy(false); }
-          }} style={{ flex: 1, padding: 10, borderRadius: 9, border: "none", background: "#0f7a44", color: "#fff", fontWeight: 700 }}>{busy ? "Saving…" : (r.status === "Win" ? "Add Invoice" : "Save Win")}</button>
+          {mode === "Win" ? (
+            <button disabled={busy || !sqm} onClick={async () => {
+              setBusy(true);
+              try {
+                let invoiceUrl = "";
+                if (file) invoiceUrl = (await api.uploadPhoto(file, "enquiry")).url;
+                await api.update("enquiry", r._id, { ...r, status: "Win", ...winAppend(r, { sqm, amount, url: invoiceUrl }) });
+                try { await api.create("notification", { title: "Enquiry Won 🎉", message: `${CU().name} won ${r.company || r.customer} (${sqm} Sq.Mtr${amount ? ", ₹" + amount : ""})`, forRole: "Admin", link: "/admin/sfa/enquiry", at: new Date().toISOString() }); } catch {}
+                onDone(); onClose();
+              } catch (e) { alert(e.message); setBusy(false); }
+            }} style={{ flex: 1, padding: 10, borderRadius: 9, border: "none", background: "#0f7a44", color: "#fff", fontWeight: 700 }}>{busy ? "Saving…" : (alreadyWon ? "Add Invoice" : "Save Win")}</button>
+          ) : (
+            <button disabled={busy || !lossRemark.trim()} onClick={async () => {
+              setBusy(true);
+              try {
+                await api.update("enquiry", r._id, { ...r, status: "Loss", lossRemark: lossRemark.trim(), lostBy: CU().name, lostAt: new Date().toLocaleString("en-IN") });
+                try { await api.create("notification", { title: "Enquiry Lost", message: `${CU().name} marked ${r.company || r.customer} as Lost: ${lossRemark.trim()}`, forRole: "Admin", link: "/admin/sfa/enquiry", at: new Date().toISOString() }); } catch {}
+                onDone(); onClose();
+              } catch (e) { alert(e.message); setBusy(false); }
+            }} style={{ flex: 1, padding: 10, borderRadius: 9, border: "none", background: "#c0392b", color: "#fff", fontWeight: 700 }}>{busy ? "Saving…" : "Mark Loss"}</button>
+          )}
         </div>
       </div>
     </div>
