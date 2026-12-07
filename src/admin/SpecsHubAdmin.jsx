@@ -474,7 +474,7 @@ export default function SpecsHubAdmin() {
             ))}
           </div>
           <Tabs tabs={tabs} active={tab} onChange={setTab} />
-          <DataTable columns={columns} rows={tabbed} module={SH} onView={(r) => setView(r)} onEdit={(r) => setEdit(r)} onChat={(r) => setChat(r)} onDelete={delRow} />
+          <DataTable columns={columns} rows={tabbed} module={SH} pageSize={25} resetKey={tab} onView={(r) => setView(r)} onEdit={(r) => setEdit(r)} onChat={(r) => setChat(r)} onDelete={delRow} />
         </>
       )}
 

@@ -6,7 +6,6 @@ import { api, auth } from "../lib/api.js";
 import { scopeRows, visibleUsers, isPanelAdmin, taskMatchesPlace, hodNamesOf, recordMatchesPlace, recordPeople, isUnderHod } from "../lib/scope.js";
 import { AdminSearchSelect } from "./QuotationAdmin.jsx";
 import { canAdd, canDelete, canModify, canExport, canImport } from "../lib/perms.js";
-import { usePager, Pager } from "../components/Pager.jsx";
 import { SkeletonList } from "../components/Loaders.jsx";
 import { useVisiblePoll } from "../lib/poll.js";
 import { taskFlash } from "../lib/bgTask.js";
@@ -456,7 +455,6 @@ export default function ModulePage({ cfgKey }) {
       return tab === firstTab && !knownTabs.includes(st);
     });
   }, [filteredNoTab, tab, cfg, firstTab, knownTabs]);
-  const pager = usePager(visible, 10, String(tab || ""));
 
   /* What a filter should offer: whatever the rows in front of you contain.
 
@@ -1105,7 +1103,9 @@ export default function ModulePage({ cfgKey }) {
             </span>
           ) : undefined}
           columns={shownColumns}
-          rows={pager.slice}
+          rows={visible}
+          pageSize={25}
+          resetKey={String(tab || "")}
           actions={cfg.actions !== false}
           selectable
           onBulkDelete={canDelete(permName(cfg)) ? handleBulkDelete : null}
@@ -1131,7 +1131,7 @@ export default function ModulePage({ cfgKey }) {
           Loaded {loadingMore} so far — still loading the rest…
         </div>
       )}
-      {!(gated && !shown) && <Pager pager={pager} />}
+      {/* pagination now lives inside DataTable, over the full filtered+sorted set */}
 
       {chatRow && <AdminChatModal row={chatRow} cfgKey={cfgKey} onClose={() => setChatRow(null)} onSent={(updated) => { setRows(rows.map((x) => (x._id === updated._id ? updated : x))); setChatRow(updated); }} />}
       {projView && <AdminProjectView rec={projView} onClose={() => setProjView(null)} />}
