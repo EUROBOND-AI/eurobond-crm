@@ -73,13 +73,12 @@ export function DataTable({ columns, rows, onDelete, onEdit, onView, onChat, onR
      is gated (owner/admin and un-migrated screens behave exactly as before). */
   const allow = (a) => (module ? can(module, a) : true);
   const [filters, setFilters] = useState({});
-  const [sort, setSort] = useState({ key: "", dir: 0 });   // dir 1 = asc, -1 = desc, 0 = none
   const [page, setPage] = useState(0);
   const [sel, setSel] = useState(new Set());
-  /* back to page 1 when the data set changes (a tab switch, a new filter or a
-     sort), so you never land on an empty page */
+  /* back to page 1 when the data set changes (a tab switch or a new filter), so
+     you never land on an empty page */
   useEffect(() => { setPage(0); }, [resetKey]);
-  useEffect(() => { setPage(0); }, [filters, sort]);
+  useEffect(() => { setPage(0); }, [filters]);
 
   /* column filters run on the WHOLE list, not just the page on screen — the
      old table filtered only the rows it had been handed (one page), so a match
@@ -95,30 +94,14 @@ export function DataTable({ columns, rows, onDelete, onEdit, onView, onChat, onR
       ),
     [rows, filters, columns]
   );
-  /* sort the whole filtered set; numbers compare as numbers, text naturally */
-  const sorted = useMemo(() => {
-    if (!sort.key || !sort.dir) return filtered;
-    const arr = [...filtered];
-    arr.sort((a, b) => {
-      const x = a[sort.key], y = b[sort.key];
-      const sx = String(x ?? "").trim(), sy = String(y ?? "").trim();
-      if (!sx && sy) return 1; if (sx && !sy) return -1; if (!sx && !sy) return 0;
-      const nx = Number(sx.replace(/[^\d.-]/g, "")), ny = Number(sy.replace(/[^\d.-]/g, ""));
-      const bothNum = sx.replace(/[^\d.-]/g, "") !== "" && sy.replace(/[^\d.-]/g, "") !== "" && !isNaN(nx) && !isNaN(ny) && /\d/.test(sx) && /\d/.test(sy) && !/[a-z]/i.test(sx) && !/[a-z]/i.test(sy);
-      const cmp = bothNum ? (nx - ny) : sx.localeCompare(sy, undefined, { numeric: true, sensitivity: "base" });
-      return cmp * sort.dir;
-    });
-    return arr;
-  }, [filtered, sort]);
 
-  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const cur = Math.min(page, pages - 1);
-  const paged = sorted.slice(cur * pageSize, cur * pageSize + pageSize);
+  const paged = filtered.slice(cur * pageSize, cur * pageSize + pageSize);
 
-  const clickSort = (key) => setSort((s) => (s.key !== key ? { key, dir: 1 } : s.dir === 1 ? { key, dir: -1 } : { key: "", dir: 0 }));
   const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const allSel = sorted.length > 0 && sorted.every((r) => sel.has(r._id));
-  const toggleAll = () => setSel(allSel ? new Set() : new Set(sorted.map((r) => r._id)));   // select across all pages
+  const allSel = filtered.length > 0 && filtered.every((r) => sel.has(r._id));
+  const toggleAll = () => setSel(allSel ? new Set() : new Set(filtered.map((r) => r._id)));   // select across all pages
 
   return (
     <div className="card">
@@ -136,17 +119,9 @@ export function DataTable({ columns, rows, onDelete, onEdit, onView, onChat, onR
             <tr>
               {selectable && <th style={{ width: 40 }}><input type="checkbox" checked={allSel} onChange={toggleAll} /></th>}
               <th style={{ width: 54 }}>S.No</th>
-              {columns.map((c) => {
-                const sortable = c.sort !== false;
-                const arrow = sort.key === c.key ? (sort.dir === 1 ? " ▲" : " ▼") : "";
-                return (
-                  <th key={c.key} onClick={sortable ? () => clickSort(c.key) : undefined}
-                    style={sortable ? { cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" } : undefined}
-                    title={sortable ? "Click to sort" : undefined}>
-                    {c.label}<span style={{ color: "var(--accent)", fontWeight: 800 }}>{arrow}</span>
-                  </th>
-                );
-              })}
+              {columns.map((c) => (
+                <th key={c.key}>{c.label}</th>
+              ))}
               {actions && <th>Action</th>}
             </tr>
             <tr className="filter-row">
@@ -199,15 +174,14 @@ export function DataTable({ columns, rows, onDelete, onEdit, onView, onChat, onR
             ))}
           </tbody>
         </table>
-        {sorted.length === 0 && <EmptyState />}
+        {filtered.length === 0 && <EmptyState />}
       </div>
-      {/* built-in pager over the FILTERED+SORTED set, so paging and filtering
-          agree with each other */}
-      {sorted.length > pageSize && (
+      {/* built-in pager over the FILTERED set, so paging and filtering agree */}
+      {filtered.length > pageSize && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, padding: "12px 16px" }}>
           <button className="btn btn-soft" style={{ padding: "6px 10px" }} disabled={cur <= 0} onClick={() => setPage(cur - 1)}><ChevronLeft size={15} /></button>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--muted)" }}>
-            {cur * pageSize + 1}–{Math.min((cur + 1) * pageSize, sorted.length)} of {sorted.length}  ·  Page {cur + 1}/{pages}
+            {cur * pageSize + 1}–{Math.min((cur + 1) * pageSize, filtered.length)} of {filtered.length}  ·  Page {cur + 1}/{pages}
           </span>
           <button className="btn btn-soft" style={{ padding: "6px 10px" }} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}><ChevronRight size={15} /></button>
         </div>
