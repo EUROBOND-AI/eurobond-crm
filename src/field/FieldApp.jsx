@@ -41,6 +41,7 @@ import ChatAssistant from "../components/ChatAssistant.jsx";
 import PhotoZoom from "../components/PhotoZoom.jsx";
 import MeetingCalendar from "./MeetingCalendar.jsx";
 import BiltraxList from "./BiltraxList.jsx";
+import PriceList from "./PriceList.jsx";
 import { buildExpensePdf } from "../lib/expensePdf.js";
 import { snapToRoads } from "../lib/roadline.js";
 import { useVisiblePoll } from "../lib/poll.js";
@@ -2971,11 +2972,17 @@ function FieldFollowUpQuick({ add }) {
           onClick={async () => {
             if (!remark.trim()) { alert("Please enter a remark before saving the follow-up."); return; }
             setBusy(true);
+            /* capture where this revisit happened, so it shows as a located
+               visit in admin and in the HOD team tracking (a follow-up used to
+               carry no GPS, so it never appeared on the map) */
+            let loc = {};
+            try { const pos = await getBestPosition({ timeout: 8000, wantAccuracy: 50 }); loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0) }; } catch {}
             try {
               await add({
                 customer: cust.name, partyName: cust.name, category: cust.category,
                 mobile: cust.mobile || primary.mobile, contactName: cust.contactName || primary.name,
                 address: cust.address, projects: cust.projects, contacts: cust.contacts,
+                ...loc, revisit: true,
                 type: "Follow Up", date, notes: remark,
                 status: "Follow Up", createdBy: CU().name,
                 ...(nextMeet.date ? {
@@ -3348,7 +3355,10 @@ function FieldProjectList() {
     /* this person's own projects — a fast, indexed created_by lookup. Imported
        projects are OWNED by the person (the importer sets _ownerCode), so they
        show here too, without the slow JSON scan that `involved` needs. */
-    return api.list("projectProjection", true)
+    /* slim: the list needs only names + status + counts, not the base64 photos,
+       contacts, items and follow-up trail — sending those made Project
+       Projection the slow screen. View/Edit re-fetch the full record. */
+    return api.list("projectProjection", true, { slim: true })
       .then((d) => setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data }))))
       .catch(() => setRows([]));
   };
@@ -5731,6 +5741,7 @@ function MenuDrawer({ open, close }) {
       ["Task", <ClipboardList size={16} />, "/app/m/task", "task"],
       ["Beat Plan", <CalendarDays size={16} />, "/app/beat-plan", "beatPlan"],
       ["Biltrax", <Building2 size={16} />, "/app/biltrax", "biltrax"],
+      ["Price List", <Wallet size={16} />, "/app/price-list", null],
       ["Resources & Links", <FileText size={16} />, "/app/resources", "resources"],
       /* last in the menu on purpose — it is where you go when something else
          on this list is not working */
@@ -6017,9 +6028,17 @@ function FieldModule({ mod }) {
   const nav = useNavigate();
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  const vrows = (rows || []).filter((r) => rowHit(r, q));
+  /* Tasks split into Received (assigned to me by someone) and Sent (I created
+     and assigned to others) — they used to be mixed in one list */
+  const [taskTab, setTaskTab] = useState("Received");
+  const meName = CU().name;
+  const vrows = (rows || []).filter((r) => rowHit(r, q)).filter((r) => {
+    if (mod !== "task") return true;
+    const mine = (r.createdBy || "") === meName;
+    return taskTab === "Sent" ? mine : !mine;
+  });
   /* ten at a time — see usePhonePager */
-  const pager = usePhonePager(vrows, 10, mod + q);
+  const pager = usePhonePager(vrows, 10, mod + q + taskTab);
   /* the phone's own reminders for anything with time still running */
   useEffect(() => {
     if (mod !== "task" || !rows || !rows.length) return;
@@ -6057,6 +6076,21 @@ function FieldModule({ mod }) {
     <>
       <ScreenHead title={cfg.appLabel || cfg.crumb} right={(cfg.appReadOnly || mod === "salesToSpec" || mod === "specToSales" || mod === "projectProjection") ? null : <button className="f-submit" style={{ padding: "8px 14px", fontSize: 12.5 }} onClick={() => nav(`/app/m/${mod}/new`)}>+ Add</button>} />
       <div className="f-list-pad" style={{ paddingTop: 14 }}>
+        {mod === "task" && (
+          <div style={{ display: "flex", gap: 6, background: "#eef1ff", borderRadius: 10, padding: 4, marginBottom: 12 }}>
+            {["Received", "Sent"].map((t) => {
+              const on = taskTab === t;
+              const n = (rows || []).filter((r) => (t === "Sent" ? (r.createdBy || "") === meName : (r.createdBy || "") !== meName)).length;
+              return (
+                <button key={t} onClick={() => setTaskTab(t)}
+                  style={{ flex: 1, padding: "8px 6px", borderRadius: 7, border: "none", fontWeight: 800, fontSize: 12.5,
+                    background: on ? "var(--navy)" : "transparent", color: on ? "#fff" : "var(--navy)" }}>
+                  {t === "Received" ? "📥 Received" : "📤 Sent"} ({n})
+                </button>
+              );
+            })}
+          </div>
+        )}
         {rows !== null && rows.length > 0 && <FSearch value={q} onChange={setQ} placeholder={"Search " + (cfg.appLabel || cfg.crumb || "") + "…"} />}
         {rows === null ? (
           <div style={{ padding: 10 }}><SkeletonList rows={10} fill /></div>
@@ -10124,6 +10158,7 @@ export default function FieldApp() {
             <Route path="project/new" element={<FieldProjectNew />} />
             <Route path="beat-plan" element={<BeatPlan />} />
             <Route path="biltrax" element={<BiltraxList />} />
+            <Route path="price-list" element={<PriceList />} />
             <Route path="calendar" element={<MeetingCalendar />} />
             <Route path="resources" element={<FieldResources />} />
             <Route path="help" element={<FieldHelp />} />
