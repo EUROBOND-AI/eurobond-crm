@@ -6,6 +6,17 @@ import ScreenHead from "../components/ScreenHead.jsx";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/* same codes and colours the admin Attendance Sheet uses */
+const CODE_STYLE = {
+  P:   { bg: "#e8f7ee", color: "#1f7a44", label: "Present" },
+  T:   { bg: "#eef1ff", color: "#3949ab", label: "Tour" },
+  WFH: { bg: "#fff7e0", color: "#9a7500", label: "WFH" },
+  L:   { bg: "#fdecec", color: "#c03636", label: "Leave" },
+  HO:  { bg: "#e0f0ff", color: "#1565c0", label: "Holiday" },
+  A:   { bg: "#fdecec", color: "#c03636", label: "Absent" },
+  S:   { bg: "#f1f3f8", color: "#8a93a8", label: "Weekly Off" },
+};
+
 /* an appointment may be saved as 2026-09-25 or 25-09-2026 depending on where it
    was entered; the calendar groups by YYYY-MM-DD, so normalise first */
 function toIso(v) {
@@ -31,6 +42,64 @@ export default function MeetingCalendar() {
     return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
   });
   const [loading, setLoading] = useState(true);
+  /* my attendance status per day of the visible month (#7) */
+  const [attByDay, setAttByDay] = useState({});
+  useEffect(() => {
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const mm = String(m + 1).padStart(2, "0");
+    const dim = new Date(y, m + 1, 0).getDate();
+    const from = `${y}-${mm}-01`, to = `${y}-${mm}-${String(dim).padStart(2, "0")}`;
+    const me = auth.user || {};
+    let cancelled = false;
+    (async () => {
+      try {
+        const [att, lv, hol] = await Promise.all([
+          api.attList(from, to).catch(() => ({ sessions: [] })),
+          api.list("leave", false).catch(() => ({ records: [] })),
+          api.holidaysAll().catch(() => ({ holidays: [] })),
+        ]);
+        const sess = {};
+        (att.sessions || []).filter((s) => s.user_id === me.id || s.name === me.name).forEach((s) => { sess[s.work_date] = s; });
+        const leaveDays = {};
+        (lv.records || []).map((r) => (r.data ? { ...r.data } : r)).forEach((l) => {
+          if ((l.status || "").toLowerCase() !== "approved") return;
+          const who = l.createdBy || l.appliedBy || l.user || "";
+          if (who !== me.name && who !== me.code) return;
+          const a = new Date(l.from), b = new Date(l.to || l.from);
+          for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) leaveDays[d.toISOString().slice(0, 10)] = true;
+        });
+        const myStates = [me.state, ...String(me.states || "").split(",")].map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+        const holDays = {};
+        (hol.holidays || []).forEach((h) => {
+          const hs = String(h.state || "").trim().toLowerCase();
+          if (hs && myStates.length && !myStates.includes(hs)) return;
+          const k = toIso(h.date || h.day); if (k) holDays[k] = true;
+        });
+        const off = (me.weekly_off || "Sunday").slice(0, 3).toLowerCase();
+        const todayStr = new Date().toLocaleDateString("en-CA");
+        const map = {};
+        for (let dd = 1; dd <= dim; dd++) {
+          const ds = `${y}-${mm}-${String(dd).padStart(2, "0")}`;
+          const s = sess[ds];
+          let code = "";
+          if (s) {
+            if (s.marked_absent) code = "A";
+            else { const vt = (s.visit_type || "").toLowerCase(); code = vt === "wfh" ? "WFH" : (vt === "exstation" || vt === "outstation") ? "T" : "P"; }
+          } else if (leaveDays[ds]) code = "L";
+          else if (holDays[ds]) code = "HO";
+          else {
+            const dayName = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(y, m, dd).getDay()];
+            if (dayName === off) code = "S";
+            else if (ds < todayStr) code = "A";
+          }
+          if (code) map[ds] = code;
+        }
+        if (!cancelled) setAttByDay(map);
+      } catch { if (!cancelled) setAttByDay({}); }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur]);
 
   const loadMeetings = () => {
     Promise.all([
@@ -257,21 +326,34 @@ export default function MeetingCalendar() {
               const key = iso(d);
               const n = (byDate[key] || []).length;
               const isToday = key === todayIso, isPick = key === pick;
+              const code = attByDay[key];
+              const cs = code ? CODE_STYLE[code] : null;
               return (
                 <div key={i} onClick={() => setPick(key)}
                   style={{
                     height: 40, borderRadius: 9, display: "flex", flexDirection: "column",
                     alignItems: "center", justifyContent: "center", cursor: "pointer", position: "relative",
-                    background: isPick ? "var(--navy)" : isToday ? "#e8f0ff" : n ? "#f0fdf4" : "#f7f9fc",
-                    color: isPick ? "#fff" : "var(--navy)",
+                    background: isPick ? "var(--navy)" : isToday ? "#e8f0ff" : cs ? cs.bg : n ? "#f0fdf4" : "#f7f9fc",
+                    color: isPick ? "#fff" : cs ? cs.color : "var(--navy)",
                     border: isToday && !isPick ? "1.5px solid #9dc0ff" : "1px solid transparent",
-                    fontWeight: n ? 800 : 600, fontSize: 12.5,
+                    fontWeight: n || cs ? 800 : 600, fontSize: 12.5,
                   }}>
                   {d}
+                  {/* attendance code (P/T/L/A…) top-right, like the admin sheet */}
+                  {cs && !isPick && <span style={{ position: "absolute", top: 2, right: 3, fontSize: 8, fontWeight: 800, color: cs.color }}>{code}</span>}
                   {n > 0 && <span style={{ position: "absolute", bottom: 4, width: 5, height: 5, borderRadius: 3, background: isPick ? "#fff" : "#1f9d55" }} />}
                 </div>
               );
             })}
+          </div>
+          {/* attendance legend */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid #eef1f8" }}>
+            {["P", "T", "L", "A", "HO", "S"].map((c) => (
+              <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, fontWeight: 700, color: "var(--muted)" }}>
+                <span style={{ width: 11, height: 11, borderRadius: 3, background: CODE_STYLE[c].bg, border: `1px solid ${CODE_STYLE[c].color}` }} />
+                {CODE_STYLE[c].label}
+              </span>
+            ))}
           </div>
         </div>
 
