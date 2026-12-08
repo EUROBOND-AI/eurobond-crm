@@ -246,6 +246,9 @@ export const api = {
     /* only the rows this person is named on — the server picks them out, rather
        than the phone downloading the whole module and keeping a handful */
     if (opts.involved) p.set("involved", "1");
+    /* only the projects forwarded to this person — a narrow scan the phone
+       merges into its own (created_by) list so forwarded projects show up */
+    if (opts.forwarded) p.set("forwarded", "1");
     /* this person plus their team, for a HOD or Sub HOD; just this person for
        everyone else — the server works the team out from the users table */
     if (opts.team) p.set("team", "1");

@@ -3358,8 +3358,23 @@ function FieldProjectList() {
     /* slim: the list needs only names + status + counts, not the base64 photos,
        contacts, items and follow-up trail — sending those made Project
        Projection the slow screen. View/Edit re-fetch the full record. */
-    return api.list("projectProjection", true, { slim: true })
-      .then((d) => setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data }))))
+    /* two lists, merged: my own projects (fast created_by lookup) and any
+       project FORWARDED to me (a narrow server scan). A forward does not change
+       who owns the row, so without the second call a project passed to me never
+       showed up here. Forwarded rows are tagged so the list can mark them. */
+    return Promise.all([
+      api.list("projectProjection", true, { slim: true }),
+      api.list("projectProjection", false, { forwarded: true, slim: true }).catch(() => ({ records: [] })),
+    ])
+      .then(([mineD, fwdD]) => {
+        const byId = {};
+        (mineD.records || []).forEach((r) => { byId[r.id] = { _id: r.id, ...r.data }; });
+        (fwdD.records || []).forEach((r) => {
+          if (byId[r.id]) return; /* my own project — keep it as mine, not forwarded */
+          byId[r.id] = { _id: r.id, ...r.data, _forwarded: true };
+        });
+        setRows(Object.values(byId));
+      })
       .catch(() => setRows([]));
   };
   useEffect(() => {
@@ -3396,6 +3411,7 @@ function FieldProjectList() {
               <span style={{ fontWeight: 800, fontSize: 14 }}>{r.projectName || r.name || "Project"}</span>
               <span style={{ background: sColor(r.status), color: "#fff", padding: "2px 10px", borderRadius: 8, fontSize: 11.5, fontWeight: 800 }}>{r.status || "Open"}</span>
               {r.source === "Biltrax" && <span style={{ background: "#fff4e5", color: "#ad6800", padding: "2px 9px", borderRadius: 8, fontSize: 11, fontWeight: 800, marginLeft: 5 }}>Biltrax</span>}
+              {r._forwarded && <span style={{ background: "#efe7fb", color: "#8854d0", padding: "2px 9px", borderRadius: 8, fontSize: 11, fontWeight: 800, marginLeft: 5 }}>➡ Forwarded</span>}
               {r.specReplyStatus && <span style={{ background: r.specReplyStatus === "Approved" || r.specReplyStatus === "Win" ? "#1f9d55" : "#e08600", color: "#fff", padding: "2px 9px", borderRadius: 8, fontSize: 11, fontWeight: 800, marginLeft: 5 }}>Reply: {r.specReplyStatus}</span>}
             </div>
             <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
