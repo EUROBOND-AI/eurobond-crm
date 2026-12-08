@@ -5,14 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api.js";
 import ScreenHead from "../components/ScreenHead.jsx";
 
-const CATS = ["ACP", "Louvers", "Fins", "Shapes"];
+const CATS = ["Louvers", "Fins", "Shapes", "ACP"];
 const MODULE = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
 const NAMEFIELD = { Louvers: "productCode", Fins: "productCode", Shapes: "shapeCode" };
 const MEASURE = { Louvers: "width", Fins: "size", Shapes: "size" };
 const MEASURE_LABEL = { Louvers: "Width", Fins: "Size", Shapes: "Size" };
 
 export default function PriceList() {
-  const [cat, setCat] = useState("ACP");
+  const [cat, setCat] = useState("Louvers");
   const [grade, setGrade] = useState("");
   const [colour, setColour] = useState("");   // colourCode
   const [measure, setMeasure] = useState("");
