@@ -1555,8 +1555,12 @@ function AdminProjectView({ rec, onClose }) {
         window.open(URL.createObjectURL(new Blob([arr], { type: mime })), "_blank");
         return;
       }
-      const w = window.open();
-      if (w) w.document.write(`<iframe src="${s}" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>`);
+      /* open the file's URL directly in a new tab. It used to be wrapped in an
+         iframe on an about:blank tab, but the file lives on the API host
+         (salesforce.eurobond.co.in) while the panel is on crm.eurobond.co.in,
+         and that host blocks cross-origin framing — so the frame showed
+         "refused to connect". A top-level open is not framed, so it loads. */
+      window.open(s, "_blank", "noopener");
     } catch { /* popup blocked */ }
   };
   const picCount = atts.length + (d.followups || []).filter((f) => real(f.photo)).length;

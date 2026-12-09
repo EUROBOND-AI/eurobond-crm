@@ -5590,8 +5590,16 @@ function FieldLeaveApproval() {
       {photoView && (
         <div onClick={() => setPhotoView(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.9)", zIndex: 300, display: "grid", placeItems: "center", padding: 16 }}>
           <button onClick={() => setPhotoView(null)} style={{ position: "absolute", top: 16, right: 16, background: "rgba(255,255,255,.15)", border: "none", color: "#fff", width: 40, height: 40, borderRadius: "50%", fontSize: 22, cursor: "pointer" }}>×</button>
-          {String(photoView).match(/\.pdf$/i)
-            ? <iframe src={photoView} title="Attachment" style={{ width: "100%", height: "85vh", border: "none", borderRadius: 8, background: "#fff" }} />
+          {String(photoView).match(/\.pdf($|\?)/i)
+            ? (
+              /* a PDF lives on the API host, which blocks cross-origin framing,
+                 so an iframe showed "refused to connect" — open it directly */
+              <div onClick={(e) => e.stopPropagation()} style={{ textAlign: "center", color: "#fff" }}>
+                <div style={{ fontSize: 48, marginBottom: 10 }}>📄</div>
+                <div style={{ fontSize: 14, marginBottom: 16 }}>PDF attachment</div>
+                <button onClick={() => window.open(photoView, "_blank", "noopener")} style={{ background: "#4285F4", color: "#fff", border: "none", padding: "11px 22px", borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Open PDF</button>
+              </div>
+            )
             : <img src={photoView} alt="attachment" style={{ maxWidth: "100%", maxHeight: "90vh", borderRadius: 8 }} onClick={(e) => e.stopPropagation()} />}
         </div>
       )}
