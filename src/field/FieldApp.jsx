@@ -8156,17 +8156,6 @@ function FieldQuotationNew({ prefill }) {
     const cascade = cascadeFor(category);
     return catRows(category).find((r) => cascade.every((pf) => String(r[pf.k] ?? "") === String(picks[pf.k] ?? "")));
   };
-  /* the master (standard) rate for a row, to flag a quote written below it */
-  const masterRateFor = (r) => {
-    const rc = r.category || "ACP";
-    if (rc === "ACP") {
-      if (!r.colourCode) return 0;
-      const row = (colourMap[r.grade] || []).find((c) => (c.code || c.colourCode) === r.colourCode);
-      return row ? Number(row.standardPrice || row.price || 0) : 0;
-    }
-    const mr = matchedCatRow(rc, r.picks || {});
-    return mr ? Number(mr.price || 0) : 0;
-  };
 
   /* clicking a category button switches the item being filled. If the current
      (last) row is still empty it becomes that category; else a fresh row starts. */
@@ -8347,25 +8336,13 @@ function FieldQuotationNew({ prefill }) {
               })()
             )}
             <label style={{ fontSize: 12 }}>{rc === "Fins" ? "Running Feet (₹)" : "Rate (per sq ft ₹)"}</label>
-            {(() => {
-              const mrate = masterRateFor(r);
-              const rate = Number(r.rate);
-              const under = mrate > 0 && rate > 0 && rate < mrate;   // quoted below the master rate
-              return (
-                <>
-                  <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350"
-                    style={{ width: "100%", ...(under ? { border: "1.5px solid #c0392b", color: "#c0392b", fontWeight: 800, background: "#fdECEC" } : {}) }} />
-                  {/* below the master rate — called out in red, like the admin list */}
-                  {under && <div style={{ fontSize: 11.5, color: "#c0392b", marginTop: 5, fontWeight: 800 }}>▼ Below master rate ₹{mrate.toLocaleString("en-IN")}</div>}
-                  {/* Fins is a flat Running-Feet amount — no per-Sq.Mtr conversion */}
-                  {r.rate && rc !== "Fins" && !under && (
-                    <div style={{ fontSize: 11.5, color: "#1f7a44", marginTop: 6, fontWeight: 700 }}>
-                      = ₹{(Number(r.rate) * 10.764).toFixed(2)} / sq.mtr <span style={{ color: "var(--muted)", fontWeight: 500 }}>(auto — Rate × 10.764)</span>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
+            {/* the salesperson types any amount freely — no below-master warning here */}
+            <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />
+            {r.rate && rc !== "Fins" && (
+              <div style={{ fontSize: 11.5, color: "#1f7a44", marginTop: 6, fontWeight: 700 }}>
+                = ₹{(Number(r.rate) * 10.764).toFixed(2)} / sq.mtr <span style={{ color: "var(--muted)", fontWeight: 500 }}>(auto — Rate × 10.764)</span>
+              </div>
+            )}
           </div>
           );
         })}
