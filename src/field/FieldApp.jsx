@@ -3677,7 +3677,10 @@ function ProjectFollowup({ rec, onClose, onSaved }) {
         <label style={{ fontWeight: 800, fontSize: 13 }}>Remark</label>
         <textarea value={remark} onChange={(e) => setRemark(e.target.value)} rows={3} style={{ width: "100%", marginBottom: 10 }} />
         <label style={{ fontWeight: 800, fontSize: 13 }}>Photo (optional)</label>
-        <input type="file" accept="image/*" onChange={(e) => { const file = e.target.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => setPhoto(rd.result); rd.readAsDataURL(file); }} style={{ width: "100%", marginBottom: 12 }} />
+        {/* upload and keep the URL, not the photo's bytes — a base64 photo added
+            on every followup grew the project record until it broke */}
+        <input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files[0]; if (!file) return; e.target.value = ""; try { const small = await compressImageLazy(file); const u = await api.uploadPhoto(small, "projectProjection"); if (u && u.url) setPhoto(u.url); } catch (err) { alert("Could not attach photo: " + (err.message || err)); } }} style={{ width: "100%", marginBottom: 12 }} />
+        {photo && <div style={{ fontSize: 12, color: "#1f9d55", marginBottom: 10, fontWeight: 700 }}>✓ Photo attached</div>}
         <NextMeetingFields value={nextMeet} onChange={setNextMeet} />
         <WhatsAppOnce mobile={rec?.mobile || (rec?.contacts && rec.contacts[0] && rec.contacts[0].mobile)} recordId={rec?._id || rec?.id} />
         <div style={{ display: "flex", gap: 8 }}>
@@ -4596,20 +4599,19 @@ function FieldProjectNew() {
             if (room <= 0) { alert(`You can attach up to ${MAX_ATTACH} files.`); return; }
             if (picked.length > room) alert(`Only ${room} more can be attached — the rest were left out.`);
             setAttBusy(true);
-            const read = (file) => new Promise((done) => {
-              const rd = new FileReader();
-              rd.onload = () => done(rd.result);
-              rd.onerror = () => done(null);
-              rd.readAsDataURL(file);
-            });
+            /* UPLOAD each file and keep only its URL — never the file's bytes.
+               Embedding photos/PDFs (base64) inside the record made one record
+               several MB; a few of them and the row was too big to save whole,
+               so it came back blank ("black"). A link is a few hundred bytes, so
+               the record stays tiny no matter how many files are attached. */
             const urls = [];
             for (const file of picked.slice(0, room)) {
-              /* a PDF is kept as it is; a photo is shrunk first, or a few phone
-                 pictures would be several megabytes inside one record */
               const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name || "");
-              const small = isPdf ? file : await compressImageLazy(file);
-              const url = await read(small);
-              if (url) urls.push(url);
+              try {
+                const small = isPdf ? file : await compressImageLazy(file);  // a photo is shrunk first
+                const u = await api.uploadPhoto(small, "projectProjection");
+                if (u && u.url) urls.push(u.url);
+              } catch (err) { alert("Could not attach " + (file.name || "file") + ": " + (err.message || err)); }
             }
             setAttBusy(false);
             if (!urls.length) return;
