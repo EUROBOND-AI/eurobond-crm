@@ -6,6 +6,7 @@ import { api, auth } from "../lib/api.js";
 import { scopeRows, visibleUsers, recordMatchesPlace, isUnderHod } from "../lib/scope.js";
 import { canDelete, canApprove, canExport } from "../lib/perms.js";
 import { LETTERHEAD } from "./letterhead.js";
+import { PRODUCT_CATS, catCascade } from "../lib/productCats.js";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { usePager, Pager } from "../components/Pager.jsx";
@@ -55,10 +56,46 @@ const STD_COMBOS = [
 
 const stdNorm = (x) => String(x ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
+/* quotation category label -> shared master config key */
+const QCAT_KEY = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
+
 function useStdPrices() {
   const [find, setFind] = useState(() => () => ({ std: 0, from: "" }));
   useEffect(() => {
-    if (!api.productsAll) return;
+    /* standard rate for a Louvers/Fins/Shapes line — matched against its own
+       records master by every cascade field (Code, Size, Series, Colour Code,
+       Grade Name); an empty field matches an empty master value, so a series
+       with no colour code still matches. */
+    const catMaps = {};   // label -> { key -> price }
+    let acpFind = null;
+    const norm = (x) => String(x ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+    const rebuild = () => setFind(() => (it, rec) => {
+      const cat = it.category;
+      if (cat && QCAT_KEY[cat]) {
+        const cfg = PRODUCT_CATS[QCAT_KEY[cat]];
+        const cascade = catCascade(cfg);
+        const key = cascade.map((f) => norm(it[f.k])).join("||");
+        const v = (catMaps[cat] || {})[key];
+        if (v) return { std: v, from: cascade.map((f) => it[f.k]).filter(Boolean).join(" · ") };
+        return { std: 0, from: "" };
+      }
+      return acpFind ? acpFind(it, rec) : { std: 0, from: "" };
+    });
+    /* load each records master and index its rows by the cascade key */
+    Object.entries(QCAT_KEY).forEach(([label, k]) => {
+      const cfg = PRODUCT_CATS[k];
+      api.listAll(cfg.module).then((d) => {
+        const map = {};
+        (d.records || []).map((r) => r.data || {}).forEach((row) => {
+          if (!(Number(row.price) > 0)) return;
+          const key = catCascade(cfg).map((f) => norm(row[f.k])).join("||");
+          map[key] = Number(row.price);
+        });
+        catMaps[label] = map;
+        rebuild();
+      }).catch(() => {});
+    });
+    if (!api.productsAll) { rebuild(); return; }
     api.productsAll().then((d) => {
       const rows = (d.rows || d.products || []).filter((r) => r && Number(r.price) > 0);
       /* combination -> key -> set of prices seen under it */
@@ -83,7 +120,7 @@ function useStdPrices() {
         Object.entries(bag).forEach(([k, set]) => { if (set.size === 1) out[k] = [...set][0]; });
         return out;
       });
-      setFind(() => (it, rec) => {
+      acpFind = (it, rec) => {
         const of = {
           product: it.productName || rec.productName || it.grade || rec.grade,
           code: it.colourCode || it.colour || rec.colour,
@@ -98,7 +135,8 @@ function useStdPrices() {
           if (v) return { std: v, from: STD_COMBOS[i].map((f) => of[f]).join(" · ") };
         }
         return { std: 0, from: "" };
-      });
+      };
+      rebuild();
     }).catch(() => {});
   }, []);
   return find;
