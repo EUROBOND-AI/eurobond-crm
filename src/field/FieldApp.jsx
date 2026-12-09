@@ -8295,21 +8295,25 @@ function FieldQuotationNew({ prefill }) {
               </>
             ) : (
               /* Louvers / Fins / Shapes — step through the master fields in order:
-                 Code -> (Shape Size) -> Brand -> Series Name -> Colour Code ->
-                 Base Grade. Each choice narrows the next; the matched row's Price
-                 fills the rate (still editable). */
-              <>
-                {cascadeFor(rc).map((field, fi) => {
-                  const picks = r.picks || {};
-                  const prevDone = cascadeFor(rc).slice(0, fi).every((pf) => picks[pf.k]);
+                 Code -> (Shape Size) -> Series Name -> Colour Code -> Grade Name.
+                 A field with NOTHING to pick is SKIPPED (e.g. Colour Code is set
+                 only for the Euramax series, so for other series it is hidden and
+                 the next field opens straight away). The matched row's Price fills
+                 the rate (still editable). */
+              (() => {
+                const picks = r.picks || {};
+                const cascade = cascadeFor(rc);
+                let prevSatisfied = true;
+                return cascade.map((field, fi) => {
                   const opts = optionsFor(rc, picks, field.k);
-                  return (
+                  const show = prevSatisfied && opts.length > 0;
+                  const satisfied = !!picks[field.k] || opts.length === 0;   // picked, or nothing to pick
+                  const node = show ? (
                     <div key={field.k}>
                       <label style={{ fontSize: 12 }}>{field.label}</label>
                       <SearchSelect
                         value={picks[field.k] || ""}
-                        placeholder={prevDone ? `— Select ${field.label} —` : "Select the field above first"}
-                        disabled={!prevDone}
+                        placeholder={`— Select ${field.label} —`}
                         options={opts}
                         onChange={(v) => setRows((rs) => rs.map((row, j) => {
                           if (j !== i) return row;
@@ -8321,9 +8325,11 @@ function FieldQuotationNew({ prefill }) {
                         }))}
                       />
                     </div>
-                  );
-                })}
-              </>
+                  ) : null;
+                  prevSatisfied = prevSatisfied && satisfied;
+                  return node;
+                });
+              })()
             )}
             <label style={{ fontSize: 12 }}>{rc === "Fins" ? "Running Feet (₹)" : "Rate (per sq ft ₹)"}</label>
             <input inputMode="decimal" value={r.rate} onChange={(e) => setRow(i, "rate", e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" style={{ width: "100%" }} />

@@ -68,20 +68,28 @@ export default function PriceList() {
           })}
         </div>
 
-        {/* step through every field in order; each enables the next */}
-        {cascade.map((field, fi) => {
-          const prevDone = cascade.slice(0, fi).every((pf) => picks[pf.k]);
-          const opts = optionsFor(field.k);
-          return (
-            <div key={field.k} style={{ display: prevDone ? "block" : "none" }}>
-              <label style={{ fontSize: 12.5, fontWeight: 700 }}>{field.label}</label>
-              <select value={picks[field.k] || ""} onChange={(e) => setField(field.k, e.target.value)} style={sel}>
-                <option value="">— Select —</option>
-                {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </div>
-          );
-        })}
+        {/* step through every field in order; each enables the next. A field
+            with nothing to pick is skipped (e.g. Colour Code exists only for the
+            Euramax series), so the next field opens straight away. */}
+        {(() => {
+          let prevSatisfied = true;
+          return cascade.map((field, fi) => {
+            const opts = optionsFor(field.k);
+            const show = prevSatisfied && opts.length > 0;
+            const satisfied = !!picks[field.k] || opts.length === 0;
+            const node = show ? (
+              <div key={field.k}>
+                <label style={{ fontSize: 12.5, fontWeight: 700 }}>{field.label}</label>
+                <select value={picks[field.k] || ""} onChange={(e) => setField(field.k, e.target.value)} style={sel}>
+                  <option value="">— Select —</option>
+                  {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+            ) : null;
+            prevSatisfied = prevSatisfied && satisfied;
+            return node;
+          });
+        })()}
 
         {match && price !== "" && price != null ? (
           <div style={{ marginTop: 10, background: "linear-gradient(135deg,#0a3685,#2f7ce2)", color: "#fff", borderRadius: 16, padding: 20, textAlign: "center" }}>
