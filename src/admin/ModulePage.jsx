@@ -13,7 +13,7 @@ import { taskFlash } from "../lib/bgTask.js";
 /* #7 — the data modules that carry people/place, so the Zone→State→HOD→User
    cascade belongs on them. Master lists (products, holidays, announcement,
    tickets, notification, resources, policies, …) are left out on purpose. */
-const CASCADE_MODS = ["enquiry", "quotation", "projectProjection", "exportProjects", "salesToSpec", "specToSales", "task", "expense", "leave", "beatPlan", "target"];
+const CASCADE_MODS = ["enquiry", "quotation", "projectProjection", "exportProjects", "salesToSpec", "specToSales", "task", "expense", "leave", "beatPlan", "target", "offDayWork"];
 
 /* #13 — Project Projection bulk import/export. The contact categories are the
    same six every sheet uses; Specs sheets carry two extra columns up front. */
@@ -232,7 +232,7 @@ export default function ModulePage({ cfgKey }) {
      Declared here, above the read that uses it: a value read during render has
      to exist by then, and leaving it further down the file is what made other
      screens fail to open at all. */
-  const gated = ["projectProjection", "exportProjects", "salesToSpec", "specToSales", "target", "leave", "expense", "beatPlan", "task", "euvaLog", "resources", "aiTraining"].includes(cfgKey);
+  const gated = ["projectProjection", "exportProjects", "salesToSpec", "specToSales", "target", "leave", "expense", "beatPlan", "task", "euvaLog", "resources", "aiTraining", "offDayWork"].includes(cfgKey);
 
   useEffect(() => { setTab(cfg.tabs?.[0]?.key); setShown(false); }, [cfgKey]);
 
@@ -1086,7 +1086,7 @@ export default function ModulePage({ cfgKey }) {
               ))}
             </div>
           )}
-          {["projectProjection", "exportProjects", "salesToSpec", "specToSales", "target", "leave", "expense", "beatPlan", "task", "euvaLog", "resources", "aiTraining"].includes(cfgKey) && (
+          {["projectProjection", "exportProjects", "salesToSpec", "specToSales", "target", "leave", "expense", "beatPlan", "task", "euvaLog", "resources", "aiTraining", "offDayWork"].includes(cfgKey) && (
             <button className="btn btn-primary" style={{ padding: "8px 20px", fontWeight: 700 }} onClick={() => setShown(true)}>Show</button>
           )}
         </div>
@@ -1727,9 +1727,8 @@ function AdminProjectForward({ rec, onClose, onSent }) {
     const picked = users.filter((u) => sideSpec ? isSpecP(u) : isSalesP(u)).map((u) => u.name);
     return picked.length ? picked : users.map((u) => u.name);
   })();
-  const toggle = (u) => setSel((s) => s.includes(u) ? s.filter((x) => x !== u) : [...s, u]);
   const send = async () => {
-    if (!sel.length) { alert("Select at least one person"); return; }
+    if (!sel.length) { alert("Select a person"); return; }
     setBusy(true);
     try {
       /* the new holder (handover is to one owner; if several picked, the first
@@ -1768,13 +1767,13 @@ function AdminProjectForward({ rec, onClose, onSent }) {
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, maxWidth: 440, width: "100%", maxHeight: "88vh", overflowY: "auto", padding: 20 }}>
         <h3 style={{ marginTop: 0 }}>Forward {projects.length > 1 ? projects.length + " Projects" : "Project"}</h3>
         <label style={{ fontWeight: 700, fontSize: 13, display: "block", marginBottom: 6 }}>
-          Forward to ({sel.length} selected) · <span style={{ color: sideSpec ? "#7b1fa2" : "#2f4ad0" }}>{sideSpec ? "Specs persons only" : "Sales persons only"}</span>
+          Forward to (one person) · <span style={{ color: sideSpec ? "#7b1fa2" : "#2f4ad0" }}>{sideSpec ? "Specs persons only" : "Sales persons only"}</span>
         </label>
-        <input value={uq} onChange={(e) => setUq(e.target.value)} placeholder="Search & pick people…" style={{ width: "100%", padding: "8px 11px", borderRadius: 9, border: "1.5px solid #d7dcef", fontSize: 13, marginBottom: 6 }} />
+        <input value={uq} onChange={(e) => setUq(e.target.value)} placeholder="Search a person…" style={{ width: "100%", padding: "8px 11px", borderRadius: 9, border: "1.5px solid #d7dcef", fontSize: 13, marginBottom: 6 }} />
         {uq.trim() && (
           <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid #e3e8f5", borderRadius: 9, marginBottom: 8 }}>
             {sideNames.filter((u) => u.toLowerCase().includes(uq.toLowerCase()) && !sel.includes(u)).map((u) => (
-              <div key={u} onClick={() => { toggle(u); setUq(""); }} style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid #f4f6fc" }}>{u}</div>
+              <div key={u} onClick={() => { setSel([u]); setUq(""); }} style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid #f4f6fc" }}>{u}</div>
             ))}
           </div>
         )}
@@ -1782,7 +1781,7 @@ function AdminProjectForward({ rec, onClose, onSent }) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
             {sel.map((u) => (
               <span key={u} style={{ background: "#eef1ff", color: "var(--navy)", borderRadius: 16, padding: "5px 10px", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                {u} <span onClick={() => toggle(u)} style={{ cursor: "pointer", color: "#c03636" }}>✕</span>
+                {u} <span onClick={() => setSel([])} style={{ cursor: "pointer", color: "#c03636" }}>✕</span>
               </span>
             ))}
           </div>
@@ -1791,7 +1790,7 @@ function AdminProjectForward({ rec, onClose, onSent }) {
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} style={{ width: "100%", padding: 10, borderRadius: 9, border: "1.5px solid #d7dcef", marginBottom: 12 }} />
         <div style={{ display: "flex", gap: 8 }}>
           <button className="btn" onClick={onClose} style={{ flex: 1 }}>Cancel</button>
-          <button className="btn btn-primary" onClick={send} disabled={busy || !sel.length} style={{ flex: 1 }}>{busy ? "Sending…" : `Forward to ${sel.length}`}</button>
+          <button className="btn btn-primary" onClick={send} disabled={busy || !sel.length} style={{ flex: 1 }}>{busy ? "Sending…" : "Forward"}</button>
         </div>
       </div>
     </div>

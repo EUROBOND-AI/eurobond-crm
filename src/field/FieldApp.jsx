@@ -73,6 +73,21 @@ const roleKey = () => {
 };
 const roleCanSee = (allowed) => !allowed || allowed.includes(roleKey());
 
+/* Map this login to one of the exact role labels the admin's App Team-Access
+   grid uses ("HOD (Sales)", "Sub HOD (Specs)", "Sales Person", …). Role and
+   designation are both read, because an HOD is often stored as role "HOD" with
+   the vertical ("Sales"/"Specs") only in the designation — matching on the raw
+   role string alone then found no row and the tick did nothing. */
+const accessLabel = () => {
+  const r = `${CU().role || ""}`.toLowerCase();
+  const t = `${r} ${CU().designation || ""}`.toLowerCase();
+  const vert = /export/.test(t) ? "Export" : /spec/.test(t) ? "Specs" : /collection/.test(t) ? "Collection" : "Sales";
+  if (vert === "Collection") return "Sales Collection";
+  if (/sub\s*hod/.test(r)) return `Sub HOD (${vert})`;
+  if (/hod/.test(r)) return `HOD (${vert})`;
+  return `${vert} Person`;
+};
+
 /* ---------------- NOTIFICATION READ STORE (per user) ---------------- */
 const NOTIF_READ_KEY = () => `eb_notif_read_${CU().code || CU().mobile || "u"}`;
 const getReadIds = () => {
@@ -3027,8 +3042,18 @@ function FieldFollowUpQuick({ add }) {
               if (nextMeet.date) scheduleMeetingReminder(cust.name, nextMeet.date, nextMeet.note || remark, nextMeet.time, nextMeet.type);
               nav("/app/customers");
             } catch (e) { alert(e.message); setBusy(false); }
-          }}>{busy ? "Saving…" : "Save"}</button>
+          }}>Save</button>
       </div>
+      {/* a centered spinner while the GPS fix is captured and the follow-up
+          saves — the save takes a second or two, so this says it is working */}
+      {busy && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(10,16,40,.35)", zIndex: 99999, display: "grid", placeItems: "center" }}>
+          <div style={{ background: "#fff", borderRadius: 14, padding: "20px 26px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, boxShadow: "0 8px 30px rgba(0,0,0,.2)" }}>
+            <div className="eb-spin" style={{ width: 34, height: 34, border: "3px solid #e3e8f5", borderTopColor: "var(--navy)", borderRadius: "50%" }} />
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--navy)" }}>Saving…</div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -5830,12 +5855,14 @@ function MenuDrawer({ open, close }) {
   if (!open) return null;
   /* Each drawer item carries its Team-Access KEY (4th element) — this must exactly
      match the keys used in admin TeamAccess. Access map is the ONLY control. */
-  const myRole = CU().role || "";
+  /* the exact App Team-Access label for this login, so the saved grid is read
+     by the same key the admin ticked (not the raw, inconsistent role string) */
+  const myRole = accessLabel();
   const canSee = (key) => {
     /* #6 — a resigned employee keeps attendance only; every other module is hidden */
     if (Number(CU().resigned) === 1) return !key || key === "attendance";
     if (!key) return true;                          // no key (Home) → always
-    if (/admin/i.test(CU().role || "")) return true;  // Admin → everything
+    if (/admin|owner/i.test(CU().role || "") || CU().owner) return true;  // Admin/Owner → everything
     if (!access || !access[myRole]) return true;    // admin never saved a map → show all
     return access[myRole][key] !== false;           // saved map decides (admin's tick)
   };
@@ -5853,10 +5880,12 @@ function MenuDrawer({ open, close }) {
       ["Export Projects", <Building2 size={16} />, "/app/m/exportProjects", "exportProjects"],
       ["Sales to Spec", <ClipboardList size={16} />, "/app/m/salesToSpec", "salesToSpec"],
       ["Spec to Sales", <ClipboardList size={16} />, "/app/m/specToSales", "specToSales"],
-      /* Specs-Hub (specs persons create & mail approved specs) and Sales-Hub
-         (the mentioned sales person acts on them) — shown by role */
-      ...((/spec/i.test(CU().role || "") || /admin|owner/i.test(CU().role || "") || CU().owner) ? [["Specs-Hub", <ClipboardList size={16} />, "/app/specs-hub", "specsHub"]] : []),
-      ...((/sales/i.test(CU().role || "") || /admin|owner/i.test(CU().role || "") || CU().owner) ? [["Specs-Hub", <ClipboardList size={16} />, "/app/sales-hub", "salesHub"]] : []),
+      /* Specs-Hub — one entry, controlled by the admin's "Specs-Hub" tick in App
+         Team-Access (not a hard role regex, which missed an HOD stored as role
+         "HOD" with the vertical only in the designation). The screen shown still
+         follows the person's vertical: a specs person creates & mails approved
+         specs; a sales person acts on the ones mentioned to them. */
+      ["Specs-Hub", <ClipboardList size={16} />, (roleKey() === "hod-spec" || roleKey() === "spec") ? "/app/specs-hub" : "/app/sales-hub", "specsHub"],
       ["Expense", <Wallet size={16} />, "/app/m/expense", "expense"],
       ["Leave", <CalendarDays size={16} />, "/app/leave", "leave"],
       ["Special Working", <CalendarCheck size={16} />, "/app/off-day-work", "leave"],
@@ -6510,8 +6539,10 @@ function FieldNotifications() {
     }
     markRead(n._id);
     setRead(getReadIds());
-    /* once viewed, remove it so it never shows again (even after re-login) */
-    dismiss(n._id);
+    /* Opening a notice marks it READ (the bell stops counting it) but leaves it
+       in the list, shown as read, so it stays visible for a while instead of
+       vanishing the moment it is tapped once. It auto-hides after a few days
+       (see `visible` below); "Clear" / "Clear all" still remove it at once. */
     /* a Chitra-prepared report (weekend report) opens the Chitra chat with the
        full report shown, instead of navigating to a screen */
     if (n.openChitra && n.report) { window.dispatchEvent(new CustomEvent("eb-open-chitra", { detail: { report: n.report } })); return; }
@@ -6619,7 +6650,24 @@ function FieldNotifications() {
     }));
   }, [people]);
 
-  const visible = [...bdayRows, ...annivRows, ...(rows || [])].filter((n) => !dismissed.has(String(n._id)));
+  /* how old a notice is, in days — read from its ISO stamp, else its createdAt
+     (the app writes "12/10/2026, 3:00:32 pm", day first), else treat as new */
+  const notifAgeDays = (n) => {
+    const raw = String(n.at || n.createdAt || n.createdAt || "").trim();
+    if (!raw) return 0;
+    let d = null;
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) d = new Date(raw);
+    else { const m = raw.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/); if (m) d = new Date(+m[3], +m[2] - 1, +m[1]); else { const t = new Date(raw); d = isNaN(t) ? null : t; } }
+    if (!d || isNaN(d)) return 0;
+    return (Date.now() - d.getTime()) / 86400000;
+  };
+  const NOTIF_KEEP_DAYS = 7;
+  /* show everything not explicitly cleared; a READ notice stays for a few days
+     and then drops off on its own, so the list does not grow forever. Unread
+     and birthday/anniversary notices always stay. */
+  const visible = [...bdayRows, ...annivRows, ...(rows || [])]
+    .filter((n) => !dismissed.has(String(n._id)))
+    .filter((n) => n._bday || n._anniv || !read.has(String(n._id)) || notifAgeDays(n) <= NOTIF_KEEP_DAYS);
 
   const clearAll = () => {
     if (!visible.length) return;

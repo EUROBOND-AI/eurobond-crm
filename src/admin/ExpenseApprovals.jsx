@@ -528,6 +528,10 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
   /* read-only for anyone who is not the office team: the statement opens, the
      entries and the bills are all there to look at, but nothing can be decided */
   const canDecide = isPanelAdmin();
+  /* re-approval mode: turns an already-approved statement back into the full
+     approve screen (per-row approved-amount inputs + Approve), so the admin can
+     change any amount, not just a single total */
+  const [reapprove, setReapprove] = useState(false);
   const [itemApproved, setItemApproved] = useState({});
   const [approvedAmt, setApprovedAmt] = useState(total);
   const [rejectedIdx, setRejectedIdx] = useState(new Set());   // per-entry reject
@@ -617,29 +621,11 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
       approvedAmount: rejectedIdx.has(i) ? 0 : Number(itemApproved[i] ?? it.approvedAmount ?? it.amount ?? 0),
     }));
     const sum = newItems.reduce((a, b) => a + (Number(b.approvedAmount) || 0), 0);
-    if (!window.confirm(`Approve this statement for ₹${sum.toLocaleString("en-IN")}?`)) return;
+    if (!window.confirm(`${reapprove ? "Re-approve" : "Approve"} this statement for ₹${sum.toLocaleString("en-IN")}?`)) return;
     setBusy(true);
     try {
-      await api.update("expense", r._id, { ...r, items: newItems, status: "Approved", approvedAmount: sum, approvedBy: (auth.user?.name || auth.user?.username || "Admin"), approvedAt: new Date().toLocaleString("en-IN"), rejectRemark: "", rejectAttachment: "" });
-      try { await api.create("notification", { title: "Expense Approved ✓", message: `Your expense statement (₹${sum.toLocaleString("en-IN")}) has been approved.`, to: r.user || r.createdBy || "", forUser: r.createdById, link: "/app/expense", at: new Date().toISOString() }); } catch {}
-      onDone();
-    } catch (e) { alert(e.message); setBusy(false); }
-  };
-
-  /* Re-approve an already-approved statement with a changed amount. Once a
-     statement is approved the amount was locked; this lets the admin correct
-     only the approved amount and approve it again. */
-  const reApprove = async () => {
-    const cur = Number(r.approvedAmount || total) || 0;
-    const input = window.prompt("Re-approve this statement.\nEnter the new APPROVED amount (₹):", String(cur));
-    if (input === null) return;
-    const v = Number(String(input).replace(/[^\d.]/g, ""));
-    if (!v || v <= 0) { alert("Please enter a valid amount."); return; }
-    if (!window.confirm(`Re-approve for ₹${v.toLocaleString("en-IN")}?`)) return;
-    setBusy(true);
-    try {
-      await api.update("expense", r._id, { ...r, status: "Approved", approvedAmount: v, reApproved: true, approvedBy: (auth.user?.name || auth.user?.username || "Admin"), approvedAt: new Date().toLocaleString("en-IN") });
-      try { await api.create("notification", { title: "Expense Re-approved ✓", message: `Your expense statement was re-approved (₹${v.toLocaleString("en-IN")}).`, to: r.user || r.createdBy || "", forUser: r.createdById, link: "/app/expense", at: new Date().toISOString() }); } catch {}
+      await api.update("expense", r._id, { ...r, items: newItems, status: "Approved", approvedAmount: sum, reApproved: reapprove || r.reApproved || false, approvedBy: (auth.user?.name || auth.user?.username || "Admin"), approvedAt: new Date().toLocaleString("en-IN"), rejectRemark: "", rejectAttachment: "" });
+      try { await api.create("notification", { title: reapprove ? "Expense Re-approved ✓" : "Expense Approved ✓", message: `Your expense statement (₹${sum.toLocaleString("en-IN")}) has been ${reapprove ? "re-approved" : "approved"}.`, to: r.user || r.createdBy || "", forUser: r.createdById, link: "/app/expense", at: new Date().toISOString() }); } catch {}
       onDone();
     } catch (e) { alert(e.message); setBusy(false); }
   };
@@ -824,7 +810,7 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
             <button className="btn btn-ghost" disabled={busy} onClick={cancelEdit}>Cancel</button>
             <button className="btn" style={{ background: "#0f7a44", color: "#fff", borderColor: "transparent" }} disabled={busy} onClick={saveEdit}>💾 Save</button>
           </div>
-        ) : r.status === "Submitted" && canDecide ? (
+        ) : ((r.status === "Submitted" || reapprove) && canDecide) ? (
           rejectedIdx.size > 0 ? (
             <div style={{ marginTop: 10, background: "#fdf1f1", borderRadius: 10, padding: 12 }}>
               <div style={{ fontSize: 12.5, color: "#7a2323", marginBottom: 8, fontWeight: 700 }}>
@@ -849,8 +835,9 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
                   : 0}
               </div>
               <div style={{ flex: 1 }} />
-              <div style={{ fontSize: 11.5, color: "var(--muted)" }}>Tip: use per-row "Reject" to reject only some entries</div>
-              <button className="btn" style={{ background: "#0f7a44", color: "#fff", borderColor: "transparent" }} disabled={busy} onClick={approve}>Approve</button>
+              <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{reapprove ? "Change any Approved Amount above, then Re-approve" : "Tip: use per-row \"Reject\" to reject only some entries"}</div>
+              {reapprove && <button className="btn btn-ghost" disabled={busy} onClick={() => setReapprove(false)}>Cancel</button>}
+              <button className="btn" style={{ background: "#0f7a44", color: "#fff", borderColor: "transparent" }} disabled={busy} onClick={approve}>{reapprove ? "Re-approve" : "Approve"}</button>
             </div>
           )
         ) : (() => {
@@ -876,7 +863,7 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
                   approved amount and approves again. */}
               {!isRej && r.status === "Approved" && canDecide && !editing && (
                 <div style={{ marginTop: 10 }}>
-                  <button className="btn btn-soft" disabled={busy} onClick={reApprove}>✎ Re-approve (change amount)</button>
+                  <button className="btn btn-soft" disabled={busy} onClick={() => setReapprove(true)}>✎ Re-approve (change amounts)</button>
                 </div>
               )}
             </div>
