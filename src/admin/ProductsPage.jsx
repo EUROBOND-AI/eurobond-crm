@@ -3,6 +3,7 @@ import { Package, Upload, X, Trash2 } from "lucide-react";
 import { PageHead, StatCard } from "../components/ui.jsx";
 import { api } from "../lib/api.js";
 import { useBulk, BulkHead, BulkCell, BulkBar } from "../components/Bulk.jsx";
+import { PRODUCT_CATS, catFields } from "../lib/productCats.js";
 
 /* Products master — four categories behind one page.
 
@@ -41,51 +42,12 @@ function csvFields(line) {
   return out.map((x) => x.trim());
 }
 
-/* The three records-backed categories and the columns each one carries.
-   `k` is the stored field, `label` is its column/CSV heading, `select` makes a
-   fixed dropdown, `num` keeps only digits. */
-/* Each records-backed category mirrors the ACP layout: a `nameField` is the
-   product/grade the user picks from a dropdown (like ACP's Grade Name), and
-   `detail` are the columns shown for the rows under that product. Shapes keeps
-   NO size in the master — the three fixed sizes are offered in the app's
-   quotation dropdown instead. */
-const CATS = {
-  louvers: {
-    key: "louvers", module: "louvers", label: "Louvers",
-    nameField: { k: "productCode", label: "Product Code", ph: "e.g. LV-01" },
-    detail: [
-      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
-      { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      { k: "width", label: "Louvers Width", ph: "e.g. 100 mm" },
-      { k: "price", label: "Price", num: true, ph: "e.g. 450" },
-    ],
-  },
-  fins: {
-    key: "fins", module: "fins", label: "Fins",
-    nameField: { k: "productCode", label: "Product Code", ph: "e.g. FN-01" },
-    detail: [
-      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
-      { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      { k: "size", label: "Fins Size", ph: "e.g. 50x100" },
-      { k: "price", label: "Price", num: true, ph: "e.g. 400" },
-    ],
-  },
-  shapes: {
-    key: "shapes", module: "shapes", label: "Shapes",
-    nameField: { k: "shapeCode", label: "Shape Code", ph: "e.g. SH-01" },
-    detail: [
-      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
-      { k: "colour", label: "Colour", ph: "e.g. Brush Silver" },
-      { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      /* price depends on size, so size lives on the master row (one row per
-         size, each with its own price) — the three fixed sizes */
-      { k: "size", label: "Shapes Size", select: ["500 x 500", "1000 x 1000", "250 x 1000"] },
-      { k: "price", label: "Price", num: true, ph: "e.g. 150" },
-    ],
-  },
-};
+/* The three records-backed categories and their columns live in one shared
+   place (lib/productCats.js) so the admin master, the app quotation cascade,
+   the Price List and the quotation PDF all use the same shape. */
+const CATS = PRODUCT_CATS;
 /* every field of a category (name first), for the Add/Edit form and CSV */
-const allFields = (c) => [c.nameField, ...c.detail];
+const allFields = (c) => catFields(c);
 
 const TABS = [
   { key: "acp", label: "ACP" },

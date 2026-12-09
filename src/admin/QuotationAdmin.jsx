@@ -792,11 +792,13 @@ function catGroups(items) {
   });
   return order.map((c) => ({ category: c, label: CAT_LABEL[c] || c, items: map[c] }));
 }
-/* the 4th table column differs by category: ACP quotes a per-Sq.Mtr rate,
-   Louvers shows the Width, Fins and Shapes the Size. The measure is read from
-   it.measure (older Shapes rows used it.shapeSize). */
-const MEASURE_COL = { Louvers: "Width", Fins: "Size", Shapes: "Size" };
-const measureVal = (it) => it.measure || it.shapeSize || "—";
+/* Only Shapes carries a size column now (Louvers/Fins dropped Width/Size from
+   the master). The size is read from it.shapeSize (older rows used it.measure). */
+const MEASURE_COL = { Shapes: "Shape Size" };
+const hasMeasure = (category) => category === "Shapes";
+const measureVal = (it) => it.shapeSize || it.measure || "—";
+/* the new master fields, shown as a sub-line under the code in the PDF box */
+const catDesc = (it) => [it.brand, it.seriesName, it.baseGrade].filter(Boolean).join(" · ");
 /* Rate/Sq.Mtr shows on every box now. Use the stored value when present, else
    derive it from the Sq.Ft rate (× 10.764); a Running-Feet line has none. */
 const sqmtrVal = (it) => {
@@ -830,12 +832,12 @@ function quotePageHtml(q) {
   const tc = q.tc || {};
   /* one box (table) per category, each with its own heading */
   const tablesHtml = catGroups(items).map((g) => {
-    const meas = g.category !== "ACP";   // Louvers/Fins/Shapes get an extra Width/Size column
+    const meas = hasMeasure(g.category);   // only Shapes has a size column
     const isFins = g.category === "Fins";   // one flat Running-Feet rate, no Sq.Mtr/Sq.Ft
     const measHead = meas ? `<th style="border:1px solid #999;padding:7px">${MEASURE_COL[g.category] || "Size"}</th>` : "";
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:7px">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:7px">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:7px">${tidyProduct(it.grade)}${it.thickness ? `<span style="display:block">(${it.thickness})</span>` : ""}${catDesc(it) ? `<span style="display:block;font-size:11px;color:#666">${catDesc(it)}</span>` : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:7px">${colourCell(it)}</td>
       ${meas ? `<td style="text-align:center;border:1px solid #999;padding:7px">${measureVal(it)}</td>` : ""}
       ${isFins ? "" : `<td style="text-align:center;border:1px solid #999;padding:7px">${sqmtrVal(it)}</td>`}
@@ -875,12 +877,12 @@ function quoteHtml(q) {
   const items = qItems(q);
   const tc = q.tc || {};
   const tablesHtml = catGroups(items).map((g) => {
-    const meas = g.category !== "ACP";
+    const meas = hasMeasure(g.category);
     const isFins = g.category === "Fins";
     const measHead = meas ? `<th style="border:1px solid #999;padding:8px">${MEASURE_COL[g.category] || "Size"}</th>` : "";
     const rowsHtml = g.items.map((it, i) => `<tr>
       <td style="text-align:center;border:1px solid #999;padding:8px">${i + 1}</td>
-      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}</td>
+      <td style="text-align:center;border:1px solid #999;padding:8px">${tidyProduct(it.grade)}${it.thickness ? `<br><span>(${it.thickness})</span>` : ""}${catDesc(it) ? `<br><span style="font-size:11px;color:#666">${catDesc(it)}</span>` : ""}</td>
       <td style="text-align:center;border:1px solid #999;padding:8px">${colourCell(it)}</td>
       ${meas ? `<td style="text-align:center;border:1px solid #999;padding:8px">${measureVal(it)}</td>` : ""}
       ${isFins ? "" : `<td style="text-align:center;border:1px solid #999;padding:8px">${sqmtrVal(it)}</td>`}

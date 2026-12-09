@@ -42,6 +42,7 @@ import PhotoZoom from "../components/PhotoZoom.jsx";
 import MeetingCalendar from "./MeetingCalendar.jsx";
 import BiltraxList from "./BiltraxList.jsx";
 import PriceList from "./PriceList.jsx";
+import { PRODUCT_CATS, catCascade } from "../lib/productCats.js";
 import { buildExpensePdf } from "../lib/expensePdf.js";
 import { snapToRoads } from "../lib/roadline.js";
 import { useVisiblePoll } from "../lib/poll.js";
@@ -7883,7 +7884,12 @@ function QuotationView({ q, onClose }) {
             <div style={{ fontWeight: 700 }}>{it.grade || "—"}
               {it.category && it.category !== "ACP" ? <span style={{ color: "#3949ab", fontSize: 11 }}> ({it.category})</span>
                 : it.fins ? <span style={{ color: "#c07f00", fontSize: 11 }}> (Running Feet)</span> : ""}</div>
-            <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"}{(it.measure || it.shapeSize) ? ` · ${it.category === "Louvers" ? "Width" : "Size"}: ${it.measure || it.shapeSize}` : ""} · ₹{it.rate}/{it.fins ? "running ft" : "sq.ft"} {!it.fins && it.ratePerSqm ? `· ₹${it.ratePerSqm}/sq.mtr` : ""}</div>
+            {it.category && it.category !== "ACP"
+              ? <div style={{ color: "var(--muted)" }}>
+                  {[it.shapeSize && `Size: ${it.shapeSize}`, it.brand && `Brand: ${it.brand}`, it.seriesName && `Series: ${it.seriesName}`, it.colourCode && `Colour: ${it.colourCode}`, it.baseGrade && `Grade: ${it.baseGrade}`].filter(Boolean).join(" · ")}
+                  {" · "}₹{it.rate}/{it.fins ? "running ft" : "sq.ft"}{!it.fins && it.ratePerSqm ? ` · ₹${it.ratePerSqm}/sq.mtr` : ""}
+                </div>
+              : <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"} · ₹{it.rate}/sq.ft{it.ratePerSqm ? ` · ₹${it.ratePerSqm}/sq.mtr` : ""}</div>}
           </div>
         ))}
         {q.tc && (
@@ -8068,6 +8074,9 @@ function SearchSelect({ value, onChange, options, placeholder, disabled, getLabe
   );
 }
 
+/* quotation category label -> shared master config key */
+const QCAT_KEY = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
+
 function FieldQuotationNew({ prefill }) {
   const nav = useNavigate();
   const edRef = useRef(undefined);
@@ -8083,10 +8092,21 @@ function FieldQuotationNew({ prefill }) {
     if (pf.projects && pf.projects.length === 1 && !f.projectName) setF((x) => ({ ...x, projectName: pf.projects[0] }));
     // eslint-disable-next-line
   }, []);
-  /* item rows: grade(=product name) + thickness + colour code + rate */
+  /* item rows. ACP keeps grade/colour/thickness; Louvers/Fins/Shapes keep a
+     `picks` object with the cascade fields (Code, Brand, Series Name, Colour
+     Code, Base Grade, and Shape Size for Shapes) and the rate. */
   const [rows, setRows] = useState(ed?.items?.length
-    ? ed.items.map((it) => ({ grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), category: it.category || "ACP", measure: it.measure || it.shapeSize || "" }))
-    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP", measure: "" }]);
+    ? ed.items.map((it) => {
+        const rc = it.category || "ACP";
+        if (rc === "ACP") return { grade: it.grade || "", thickness: it.thickness || "", colour: it.colour || "", colourCode: it.colourCode || "", rate: String(it.rate || ""), category: "ACP" };
+        const cfg = PRODUCT_CATS[QCAT_KEY[rc]];
+        const picks = {};
+        if (cfg) catCascade(cfg).forEach((fl) => { if (it[fl.k] != null && it[fl.k] !== "") picks[fl.k] = it[fl.k]; });
+        /* an older Shapes item kept its size in `measure` */
+        if (cfg && rc === "Shapes" && picks.shapeSize == null && it.measure) picks.shapeSize = it.measure;
+        return { category: rc, picks, rate: String(it.rate || "") };
+      })
+    : [{ grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP" }]);
   const [cat, setCat] = useState("ACP");               // active category for new items
   const [gradeNames, setGradeNames] = useState([]);    // ACP product names (Grade Name dropdown)
   const [colourMap, setColourMap] = useState({});      // ACP productName -> [colour rows]
@@ -8110,60 +8130,45 @@ function FieldQuotationNew({ prefill }) {
   };
   useEffect(() => { rows.forEach((r) => (r.category || "ACP") === "ACP" && r.grade && loadColours(r.grade)); /* eslint-disable-next-line */ }, [gradeNames.length]);
 
-  /* ---- Louvers / Fins / Shapes masters (records) ---- */
-  const CAT_MODULE = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
-  /* the code field that names a row within its category */
-  const CAT_NAMEFIELD = { Louvers: "productCode", Fins: "productCode", Shapes: "shapeCode" };
-  /* the measure each category carries: Louvers a Width, Fins/Shapes a Size */
-  const MEASURE = { Louvers: { k: "width", label: "Width" }, Fins: { k: "size", label: "Size" }, Shapes: { k: "size", label: "Size" } };
-  const SHAPE_SIZES = ["500 x 500", "1000 x 1000", "250 x 1000"];   // fallback if master has none
+  /* ---- Louvers / Fins / Shapes masters (records), generic cascade ---- */
+  const cfgFor = (category) => PRODUCT_CATS[QCAT_KEY[category]] || null;
+  const cascadeFor = (category) => { const c = cfgFor(category); return c ? catCascade(c) : []; };
   const loadCat = async (category) => {
     if (category === "ACP" || recData[category]) return;
-    const mod = CAT_MODULE[category]; if (!mod) return;
-    try {
-      const d = await api.listAll(mod);
-      const recs = (d.records || []).map((r) => r.data || {});
-      const nf = CAT_NAMEFIELD[category];
-      const mf = MEASURE[category]?.k;
-      const names = [...new Set(recs.map((x) => x[nf]).filter(Boolean))];
-      const cm = {}, meas = {};
-      recs.forEach((x) => {
-        const n = x[nf]; if (!n) return;
-        const mv = mf ? (x[mf] || "") : "";
-        /* carry the row's width/size on the colour option, so picking a colour
-           auto-fills Louvers Width / Fins Size (locked, no dropdown) */
-        (cm[n] = cm[n] || []).push({ code: x.colourCode || "", colour: x.colour || x.colourCode || "", thickness: "", measure: mv });
-        if (mv) (meas[n] = meas[n] || new Set()).add(mv);
-      });
-      const measures = Object.fromEntries(Object.entries(meas).map(([k, v]) => [k, [...v]]));
-      setRecData((m) => ({ ...m, [category]: { names, colourMap: cm, measures } }));
-    } catch {}
+    const c = cfgFor(category); if (!c) return;
+    try { const d = await api.listAll(c.module); setRecData((m) => ({ ...m, [category]: { rows: (d.records || []).map((r) => r.data || {}) } })); } catch {}
   };
   useEffect(() => { loadCat(cat); /* eslint-disable-next-line */ }, [cat]);
   /* when editing, pull in whatever categories the saved items already use */
   useEffect(() => { [...new Set(rows.map((r) => r.category))].forEach((c) => c && c !== "ACP" && loadCat(c)); /* eslint-disable-next-line */ }, []);
-  const gradeOptionsFor = (category) => (category === "ACP" ? gradeNames : (recData[category]?.names || []));
-  const colourOptionsFor = (category, grade) => (category === "ACP" ? (colourMap[grade] || []) : (recData[category]?.colourMap[grade] || []));
-  /* Width/Size options for a chosen product — from its master rows, with the
-     three fixed sizes as a fallback for Shapes when the master has none */
-  const measureOptionsFor = (category, grade) => {
-    if (category === "ACP") return [];
-    const fromMaster = recData[category]?.measures?.[grade] || [];
-    if (fromMaster.length) return fromMaster;
-    return category === "Shapes" ? SHAPE_SIZES : [];
+  const catRows = (category) => recData[category]?.rows || [];
+  /* the choices for one cascade field, narrowed by the picks made before it */
+  const optionsFor = (category, picks, fieldKey) => {
+    const cascade = cascadeFor(category);
+    const idx = cascade.findIndex((fl) => fl.k === fieldKey);
+    if (idx < 0) return [];
+    const before = cascade.slice(0, idx);
+    const matched = catRows(category).filter((r) => before.every((pf) => !picks[pf.k] || String(r[pf.k] ?? "") === String(picks[pf.k])));
+    return [...new Set(matched.map((r) => r[fieldKey]).filter((v) => v !== undefined && v !== null && String(v) !== ""))];
+  };
+  /* the single master row that matches every pick — its Price becomes the rate */
+  const matchedCatRow = (category, picks) => {
+    const cascade = cascadeFor(category);
+    return catRows(category).find((r) => cascade.every((pf) => String(r[pf.k] ?? "") === String(picks[pf.k] ?? "")));
   };
 
-  /* clicking a category button should switch the item being filled, not just
-     the next one — so the grade dropdown below changes to that category at
-     once. If the current (last) row is still empty it becomes that category;
-     otherwise a fresh row is started in it. */
+  /* clicking a category button switches the item being filled. If the current
+     (last) row is still empty it becomes that category; else a fresh row starts. */
   const pickCat = (c) => {
     setCat(c);
     loadCat(c);
     setRows((rs) => {
       const last = rs[rs.length - 1];
-      const fresh = { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: c, measure: "" };
-      if (last && !last.grade && !last.rate) { const copy = rs.slice(); copy[copy.length - 1] = fresh; return copy; }
+      const fresh = c === "ACP"
+        ? { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP" }
+        : { category: c, picks: {}, rate: "" };
+      const lastEmpty = last && !last.grade && !last.rate && !(last.picks && Object.keys(last.picks).length);
+      if (lastEmpty) { const copy = rs.slice(); copy[copy.length - 1] = fresh; return copy; }
       return [...rs, fresh];
     });
   };
@@ -8258,7 +8263,7 @@ function FieldQuotationNew({ prefill }) {
         </div>
         {rows.map((r, i) => {
           const rc = r.category || "ACP";
-          const colours = colourOptionsFor(rc, r.grade);
+          const colours = rc === "ACP" ? (colourMap[r.grade] || []) : [];
           return (
           <div key={i} style={{ background: "#f7f9ff", borderRadius: 12, padding: 12, marginBottom: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -8268,40 +8273,56 @@ function FieldQuotationNew({ prefill }) {
               </span>
               {rows.length > 1 && <button type="button" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: "#c03636", fontWeight: 700, fontSize: 12 }}>Remove</button>}
             </div>
-            <label style={{ fontSize: 12 }}>{rc === "ACP" ? "Grade Name (Product)" : rc === "Shapes" ? "Shape Code" : "Product Code"}</label>
-            <SearchSelect
-              value={r.grade}
-              placeholder={`— Search & select ${rc === "ACP" ? "grade" : "code"} —`}
-              options={gradeOptionsFor(rc)}
-              onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); setRow(i, "measure", ""); if (rc === "ACP") loadColours(g); }}
-            />
-            <label style={{ fontSize: 12 }}>Colour Code{rc !== "ACP" ? " / Series" : ""}</label>
-            <SearchSelect
-              value={r.colourCode ? { code: r.colourCode, colour: r.colour } : null}
-              placeholder={r.grade ? "— Search & select colour —" : "Select code first"}
-              disabled={!r.grade}
-              options={colours}
-              getLabel={(c) => (c ? (c.colour && c.colour !== c.code ? `${c.code} · ${c.colour}` : c.code) : "")}
-              onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); if (rc === "Louvers" || rc === "Fins") setRow(i, "measure", c.measure || ""); }}
-            />
-            {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
-            {rc === "Shapes" && (
+            {rc === "ACP" ? (
               <>
-                <label style={{ fontSize: 12 }}>Size</label>
-                <select value={r.measure || ""} onChange={(e) => setRow(i, "measure", e.target.value)}
-                  style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13 }}>
-                  <option value="">— Select size —</option>
-                  {measureOptionsFor(rc, r.grade).map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <label style={{ fontSize: 12 }}>Grade Name (Product)</label>
+                <SearchSelect
+                  value={r.grade}
+                  placeholder="— Search & select grade —"
+                  options={gradeNames}
+                  onChange={(g) => { setRow(i, "grade", g); setRow(i, "colour", ""); setRow(i, "colourCode", ""); setRow(i, "thickness", ""); loadColours(g); }}
+                />
+                <label style={{ fontSize: 12 }}>Colour Code</label>
+                <SearchSelect
+                  value={r.colourCode ? { code: r.colourCode, colour: r.colour } : null}
+                  placeholder={r.grade ? "— Search & select colour —" : "Select grade first"}
+                  disabled={!r.grade}
+                  options={colours}
+                  getLabel={(c) => (c ? (c.colour && c.colour !== c.code ? `${c.code} · ${c.colour}` : c.code) : "")}
+                  onChange={(c) => { setRow(i, "colourCode", c.code); setRow(i, "colour", c.colour); setRow(i, "thickness", c.thickness || ""); }}
+                />
+                {r.thickness && <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Thickness: {r.thickness}</div>}
               </>
-            )}
-            {(rc === "Louvers" || rc === "Fins") && (
+            ) : (
+              /* Louvers / Fins / Shapes — step through the master fields in order:
+                 Code -> (Shape Size) -> Brand -> Series Name -> Colour Code ->
+                 Base Grade. Each choice narrows the next; the matched row's Price
+                 fills the rate (still editable). */
               <>
-                <label style={{ fontSize: 12 }}>{MEASURE[rc].label}</label>
-                {/* locked — this is the width/size tied to the selected product code */}
-                <input value={r.measure || ""} readOnly
-                  placeholder={r.grade ? `${MEASURE[rc].label} comes from the ${rc === "Louvers" ? "product" : "product"} code` : "Select code first"}
-                  style={{ width: "100%", marginBottom: 8, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13, background: "#eef1f8", color: "#33406b", fontWeight: 700 }} />
+                {cascadeFor(rc).map((field, fi) => {
+                  const picks = r.picks || {};
+                  const prevDone = cascadeFor(rc).slice(0, fi).every((pf) => picks[pf.k]);
+                  const opts = optionsFor(rc, picks, field.k);
+                  return (
+                    <div key={field.k}>
+                      <label style={{ fontSize: 12 }}>{field.label}</label>
+                      <SearchSelect
+                        value={picks[field.k] || ""}
+                        placeholder={prevDone ? `— Select ${field.label} —` : "Select the field above first"}
+                        disabled={!prevDone}
+                        options={opts}
+                        onChange={(v) => setRows((rs) => rs.map((row, j) => {
+                          if (j !== i) return row;
+                          const np = { ...(row.picks || {}) };
+                          np[field.k] = v;
+                          cascadeFor(rc).slice(fi + 1).forEach((lf) => delete np[lf.k]);   // clear later picks
+                          const mr = matchedCatRow(rc, np);
+                          return { ...row, picks: np, rate: mr && (mr.price || mr.price === 0) ? String(mr.price) : row.rate };
+                        }))}
+                      />
+                    </div>
+                  );
+                })}
               </>
             )}
             <label style={{ fontSize: 12 }}>{rc === "Fins" ? "Running Feet (₹)" : "Rate (per sq ft ₹)"}</label>
@@ -8317,7 +8338,7 @@ function FieldQuotationNew({ prefill }) {
         })}
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
           {/* a new item takes whichever category is selected above */}
-          <button type="button" onClick={() => setRows((rs) => [...rs, { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: cat }])} style={{ flex: 1, padding: "9px", borderRadius: 10, border: "1.5px dashed var(--navy)", background: "#fff", color: "var(--navy)", fontWeight: 700, fontSize: 12.5 }}>
+          <button type="button" onClick={() => setRows((rs) => [...rs, cat === "ACP" ? { grade: "", thickness: "", colour: "", colourCode: "", rate: "", category: "ACP" } : { category: cat, picks: {}, rate: "" }])} style={{ flex: 1, padding: "9px", borderRadius: 10, border: "1.5px dashed var(--navy)", background: "#fff", color: "var(--navy)", fontWeight: 700, fontSize: 12.5 }}>
             ➕ Add {cat} Item
           </button>
         </div>
@@ -8350,9 +8371,21 @@ function FieldQuotationNew({ prefill }) {
             try {
               const items = rows.filter((r) => r.rate).map((r) => {
                 const rc = r.category || "ACP";
-                const base = { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: rc };
-                if (rc !== "ACP" && r.measure) base.measure = r.measure;   // Width (Louvers) / Size (Fins, Shapes)
-                if (rc === "Fins") base.fins = true;                        // flat Running-Feet amount, no Sq.Mtr/Sq.Ft split
+                if (rc === "ACP") {
+                  return { grade: r.grade, colour: r.colour, colourCode: r.colourCode, thickness: r.thickness, rate: Number(r.rate), category: "ACP", ratePerSqm: +(Number(r.rate) * 10.764).toFixed(2) };
+                }
+                /* Louvers / Fins / Shapes — keep every cascade field flat on the
+                   item (Code, Brand, Series Name, Colour Code, Base Grade, and
+                   Shape Size for Shapes), plus a few old keys so existing views
+                   and the PDF still read something sensible. */
+                const picks = r.picks || {};
+                const cfg = cfgFor(rc);
+                const base = { category: rc, ...picks, rate: Number(r.rate) };
+                base.grade = cfg ? (picks[cfg.nameField.k] || "") : "";   // the code, for compact views
+                base.colourCode = picks.colourCode || "";
+                base.colour = picks.colourCode || "";
+                if (picks.shapeSize) base.measure = picks.shapeSize;      // shapes size, old key
+                if (rc === "Fins") base.fins = true;                      // flat Running-Feet amount
                 else base.ratePerSqm = +(Number(r.rate) * 10.764).toFixed(2);
                 return base;
               });
