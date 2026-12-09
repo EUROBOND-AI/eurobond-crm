@@ -798,7 +798,7 @@ const MEASURE_COL = { Shapes: "Shape Size" };
 const hasMeasure = (category) => category === "Shapes";
 const measureVal = (it) => it.shapeSize || it.measure || "—";
 /* the new master fields, shown as a sub-line under the code in the PDF box */
-const catDesc = (it) => [it.brand, it.seriesName, it.baseGrade].filter(Boolean).join(" · ");
+const catDesc = (it) => [it.seriesName, it.baseGrade].filter(Boolean).join(" · ");
 /* Rate/Sq.Mtr shows on every box now. Use the stored value when present, else
    derive it from the Sq.Ft rate (× 10.764); a Running-Feet line has none. */
 const sqmtrVal = (it) => {

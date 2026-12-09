@@ -7886,7 +7886,7 @@ function QuotationView({ q, onClose }) {
                 : it.fins ? <span style={{ color: "#c07f00", fontSize: 11 }}> (Running Feet)</span> : ""}</div>
             {it.category && it.category !== "ACP"
               ? <div style={{ color: "var(--muted)" }}>
-                  {[it.shapeSize && `Size: ${it.shapeSize}`, it.brand && `Brand: ${it.brand}`, it.seriesName && `Series: ${it.seriesName}`, it.colourCode && `Colour: ${it.colourCode}`, it.baseGrade && `Grade: ${it.baseGrade}`].filter(Boolean).join(" · ")}
+                  {[it.shapeSize && `Size: ${it.shapeSize}`, it.seriesName && `Series: ${it.seriesName}`, it.colourCode && `Colour: ${it.colourCode}`, it.baseGrade && `Grade: ${it.baseGrade}`].filter(Boolean).join(" · ")}
                   {" · "}₹{it.rate}/{it.fins ? "running ft" : "sq.ft"}{!it.fins && it.ratePerSqm ? ` · ₹${it.ratePerSqm}/sq.mtr` : ""}
                 </div>
               : <div style={{ color: "var(--muted)" }}>Colour: {it.colour || "—"} · ₹{it.rate}/sq.ft{it.ratePerSqm ? ` · ₹${it.ratePerSqm}/sq.mtr` : ""}</div>}

@@ -12,10 +12,9 @@
    and the matched row's Price is the rate. */
 
 const common = [
-  { k: "brand", label: "Brand", ph: "e.g. Eurobond" },
   { k: "seriesName", label: "Series Name", ph: "e.g. Metallic" },
   { k: "colourCode", label: "Colour Code", ph: "e.g. ER 501" },
-  { k: "baseGrade", label: "Base Grade", ph: "e.g. 3BRB" },
+  { k: "baseGrade", label: "Grade Name", ph: "e.g. 3BRB" },
   { k: "price", label: "Price", num: true, ph: "e.g. 450" },
 ];
 
