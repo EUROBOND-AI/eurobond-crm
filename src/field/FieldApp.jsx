@@ -2308,6 +2308,14 @@ function FieldExpense({ list, add, reload }) {
                 {tab === "Draft" && (
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     <button onClick={() => { EXP_EDIT.data = e; nav("/app/expense/new"); }} style={{ flex: 1, padding: "6px", borderRadius: 8, border: "none", background: "#eef1ff", color: "#3949ab", fontWeight: 700, fontSize: 11.5 }}>✎ Edit</button>
+                    {/* Duplicate — for a day of many bills. Carries the shared
+                        fields (Date, K.M., Expense Type, Origin→Destination) and
+                        clears what changes per bill (Category, Amount,
+                        Description, bill photo). Saves as a NEW draft (no _id). */}
+                    <button onClick={() => {
+                      EXP_EDIT.data = { date: e.date, km: e.km || "", station: e.station || "", category: "", amount: "", desc: e.desc || "", description: "" };
+                      nav("/app/expense/new");
+                    }} style={{ flex: 1, padding: "6px", borderRadius: 8, border: "none", background: "#eafaf0", color: "#1f7a44", fontWeight: 700, fontSize: 11.5 }}>⧉ Duplicate</button>
                     <button onClick={() => delDraft(e)} style={{ flex: 1, padding: "6px", borderRadius: 8, border: "none", background: "#fdecec", color: "#c03636", fontWeight: 700, fontSize: 11.5 }}>🗑 Delete</button>
                   </div>
                 )}
@@ -2352,8 +2360,10 @@ function FieldExpenseNew({ add }) {
   const ed = EXP_EDIT.data;
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState(ed || { date: today, km: "", station: "", category: "", amount: "", desc: "", description: "" });
-  /* several bills/documents per expense, not just one */
-  const [docs, setDocs] = useState(ed?.attachments?.length ? ed.attachments : (ed?.photo ? [ed.photo] : []));
+  /* ONE bill per expense — either a camera photo or a picked attachment, never
+     both. Once one is set the other option is hidden (so camera blocks attach
+     and attach blocks camera, as asked). */
+  const [doc, setDoc] = useState(ed?.photo || (Array.isArray(ed?.attachments) ? ed.attachments[0] : "") || "");
   /* areas of my state, with their A/B/C tier — used for Origin to Destination */
   const [areaRows, setAreaRows] = useState([]);
   /* pull the distance already recorded by attendance tracking for that day, so
@@ -2389,7 +2399,7 @@ function FieldExpenseNew({ add }) {
   const upload = async (file) => {
     if (!file) return;
     setBusy(true);
-    try { const u = await api.uploadPhoto(file, "expense"); setDocs((d) => [...d, u.url]); }
+    try { const u = await api.uploadPhoto(file, "expense"); setDoc(u.url); }
     catch (e) { alert("Upload failed: " + e.message); }
     setBusy(false);
   };
@@ -2412,7 +2422,7 @@ function FieldExpenseNew({ add }) {
       /* the extra Description line — it was never written to the draft, so it
          could not reach the statement, the admin view or the PDF */
       description: f.description || "",
-      ...(docs.length ? { photo: docs[0], attachments: docs } : {}),
+      ...(doc ? { photo: doc, attachments: [doc] } : {}),
     };
     if (ed && ed._id) { try { await api.update("expense", ed._id, rec); } catch (e) { alert(e.message); return; } }
     else { add(rec); }
@@ -2460,16 +2470,28 @@ function FieldExpenseNew({ add }) {
         <textarea rows={2} value={f.description || ""} onChange={(e) => setF({ ...f, description: e.target.value })}
           placeholder="Any extra detail" style={{ width: "100%", marginBottom: 12 }} />
 
-        <label>Bills / Documents / Attachments</label>
-        <input type="file" accept="image/*,application/pdf" onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} style={{ marginBottom: 8 }} />
-        {busy && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Uploading…</div>}
-        {docs.map((u, i) => (
-          <div key={i} style={{ fontSize: 12, color: "#1f9d55", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
-            ✓ Attachment {i + 1}
-            <span onClick={() => openAppPhoto(u)} style={{ color: "var(--accent)", cursor: "pointer" }}>View</span>
-            <span onClick={() => setDocs((d) => d.filter((_, j) => j !== i))} style={{ color: "#c0392b", cursor: "pointer" }}>Remove</span>
+        <label>Bill (one photo — camera or attachment)</label>
+        {!doc ? (
+          /* no bill yet → both options offered. Picking one and getting a photo
+             hides the other, so only one source is ever used. */
+          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+            <label style={{ flex: 1, textAlign: "center", padding: "11px", borderRadius: 10, border: "1.5px solid var(--accent)", background: "#eef1ff", color: "var(--accent)", fontWeight: 800, fontSize: 13, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
+              📷 Camera
+              <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
+            </label>
+            <label style={{ flex: 1, textAlign: "center", padding: "11px", borderRadius: 10, border: "1.5px solid #d7dcef", background: "#fff", color: "var(--navy)", fontWeight: 800, fontSize: 13, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
+              📎 Attachment
+              <input type="file" accept="image/*,application/pdf" hidden disabled={busy} onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
+            </label>
           </div>
-        ))}
+        ) : (
+          <div style={{ fontSize: 12, color: "#1f9d55", marginBottom: 8, display: "flex", alignItems: "center", gap: 10, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 9, padding: "9px 11px" }}>
+            ✓ Bill added
+            <span onClick={() => openAppPhoto(doc)} style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 700 }}>View</span>
+            <span onClick={() => setDoc("")} style={{ color: "#c0392b", cursor: "pointer", fontWeight: 700 }}>Remove</span>
+          </div>
+        )}
+        {busy && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Uploading…</div>}
 
         <button className="f-submit" style={{ width: "100%" }} disabled={!f.date || !f.amount || Number(f.amount) <= 0 || !String(f.desc || "").trim() || busy} onClick={saveDraft}>
           {ed ? "Update Draft" : "Save as Draft"}
@@ -3358,24 +3380,37 @@ function FieldProjectList() {
     /* slim: the list needs only names + status + counts, not the base64 photos,
        contacts, items and follow-up trail — sending those made Project
        Projection the slow screen. View/Edit re-fetch the full record. */
-    /* two lists, merged: my own projects (fast created_by lookup) and any
-       project FORWARDED to me (a narrow server scan). A forward does not change
-       who owns the row, so without the second call a project passed to me never
-       showed up here. Forwarded rows are tagged so the list can mark them. */
-    return Promise.all([
-      api.list("projectProjection", true, { slim: true }),
-      api.list("projectProjection", false, { forwarded: true, slim: true }).catch(() => ({ records: [] })),
-    ])
-      .then(([mineD, fwdD]) => {
-        const byId = {};
-        (mineD.records || []).forEach((r) => { byId[r.id] = { _id: r.id, ...r.data }; });
-        (fwdD.records || []).forEach((r) => {
-          if (byId[r.id]) return; /* my own project — keep it as mine, not forwarded */
-          byId[r.id] = { _id: r.id, ...r.data, _forwarded: true };
-        });
-        setRows(Object.values(byId));
+    /* Two separate calls so the screen is never held back. My own projects (a
+       fast created_by lookup) paint FIRST; the projects forwarded to me (a
+       narrow server scan) arrive a moment later and merge in — the list no
+       longer waits on both before showing anything.
+
+       Forward is a HANDOVER: once a project is forwarded, `forwardedTo` names
+       who holds it now. So it LEAVES the sender's list (filtered out below) and
+       appears in the holder's list, carrying all its remarks & history. */
+    const me = CU().name;
+    const mineP = api.list("projectProjection", true, { slim: true })
+      .then((d) => {
+        const mine = (d.records || [])
+          .map((r) => ({ _id: r.id, ...r.data }))
+          .filter((r) => !(Array.isArray(r.forwardedTo) && r.forwardedTo.length && !r.forwardedTo.includes(me)));
+        setRows(mine);
       })
       .catch(() => setRows([]));
+    /* forwarded-to-me, merged in when it lands (does not block the paint) */
+    api.list("projectProjection", false, { forwarded: true, slim: true })
+      .then((d) => {
+        const fwd = (d.records || []).map((r) => ({ _id: r.id, ...r.data, _forwarded: true }));
+        if (!fwd.length) return;
+        setRows((cur) => {
+          const byId = {};
+          (cur || []).forEach((r) => { byId[r._id] = r; });
+          fwd.forEach((r) => { if (!byId[r._id]) byId[r._id] = r; });
+          return Object.values(byId);
+        });
+      })
+      .catch(() => {});
+    return mineP;
   };
   useEffect(() => {
     load();
@@ -3553,6 +3588,22 @@ function ProjectView({ rec, onClose, mod = "projectProjection" }) {
             {fu.photo && <img src={fu.photo} alt="" style={{ width: 70, height: 70, objectFit: "cover", borderRadius: 8, marginTop: 4 }} />}
           </div>
         ))}
+
+        {/* Forward trail — who handed this project on, to whom, and the note.
+            A handover carries the whole record here, so the person it landed
+            on can read exactly how it reached them. */}
+        {(rec.forwards || []).length > 0 && (
+          <>
+            <div style={{ fontWeight: 800, fontSize: 12.5, margin: "12px 0 6px", color: "var(--navy)" }}>Forward History ({(rec.forwards || []).length})</div>
+            {(rec.forwards || []).slice().reverse().map((fw, i) => (
+              <div key={i} style={{ borderLeft: "3px solid #8854d0", background: "#f7f4fd", borderRadius: 8, padding: "7px 10px", marginBottom: 6, fontSize: 12 }}>
+                <div style={{ fontWeight: 700 }}>{fw.by || "—"} ➡ {fw.to}</div>
+                {fw.note && <div>{fw.note}</div>}
+                <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{fw.at}</div>
+              </div>
+            ))}
+          </>
+        )}
 
         {/* The conversation about this project.
 
@@ -3809,8 +3860,15 @@ function ProjectForward({ rec, onClose, onSaved }) {
     if (!to) { alert("Select a person"); return; }
     setBusy(true);
     try {
-      const fwd = [...(rec.forwards || []), { to, note, by: CU().name, at: new Date().toLocaleString("en-IN") }];
-      await api.update("projectProjection", rec._id, { ...rec, forwards: fwd });
+      /* re-fetch the FULL record first — the list row trims heavy content
+         (photos/contacts/items become "__heavy__"), so forwarding from the
+         trimmed copy would wipe them. The handover must carry everything. */
+      let base = rec;
+      try { const d = await api.get("projectProjection", rec._id); base = { _id: d.record.id, ...d.record.data }; } catch {}
+      const fwd = [...(base.forwards || []), { to, note, by: CU().name, at: new Date().toLocaleString("en-IN") }];
+      /* handover: `forwardedTo` is who holds it now — it leaves my list and
+         goes to theirs, keeping the full forwards trail + all remarks */
+      await api.update("projectProjection", base._id, { ...base, forwards: fwd, forwardedTo: [to], forwardedBy: CU().name, forwardedAt: new Date().toISOString() });
       try { await api.create("notification", { title: "Project Forwarded", message: `${CU().name} forwarded "${rec.projectName}"${note ? ": " + note : ""}`, to, link: "/app/m/projectProjection", at: new Date().toISOString() }); } catch {}
       onSaved();
     } catch (e) { alert(e.message); setBusy(false); }
@@ -4834,14 +4892,25 @@ function FieldTeamTracking() {
   };
   useVisiblePoll(load, 60000);
 
+  const [revs, setRevs] = useState([]);
   /* open a member's timeline points (LIST, no map) */
   const openTrack = async (s) => {
     setSel(s);
     setPts([]);
+    setRevs([]);
     try {
       const d = await api.attTrack(s.id);
       setPts((d.points || []).map((p) => ({ lat: +p.lat, lng: +p.lng, accuracy: +p.accuracy || null, recorded_at: p.recorded_at, battery: p.battery, online: p.online, address: p.address })));
     } catch { setPts([]); }
+    /* this member's located REVISITS today — a revisit is a customer follow-up
+       that carried GPS, so it belongs on the team-tracking day alongside the
+       route. Read straight from the follow-up records (reliable, no aggregate). */
+    try {
+      const fd = await api.list("followup", false);
+      const list = (fd.records || []).map((r) => ({ _id: r.id, ...r.data }))
+        .filter((r) => r.revisit && (r.createdBy === s.name) && String(r.date || "").slice(0, 10) === today);
+      setRevs(list);
+    } catch { setRevs([]); }
   };
 
   /* the open member's points, re-read every 30s while the screen is on show */
@@ -4889,6 +4958,22 @@ function FieldTeamTracking() {
             <span style={{ fontWeight: 800, fontSize: 12.5, color: statusColor(sel.app_status) }}>● {gpsLabel(sel.app_status)}</span>
           </div>
           <div style={{ padding: "4px 16px 12px" }}>
+            {/* this member's located revisits today */}
+            {revs.length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontWeight: 800, fontSize: 12.5, color: "#8854d0", margin: "2px 0 8px" }}>🔁 Revisits today ({revs.length})</div>
+                {revs.map((r, i) => (
+                  <div key={i} style={{ borderLeft: "3px solid #8854d0", background: "#f7f4fd", borderRadius: 8, padding: "8px 11px", marginBottom: 6 }}>
+                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>{r.customer || r.partyName || "Customer"}</div>
+                    {r.notes && <div style={{ fontSize: 11.5, marginTop: 2 }}>{r.notes}</div>}
+                    {r.lat && r.lng && (
+                      <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer"
+                        style={{ fontSize: 11, color: "#2f4ad0", fontWeight: 700, marginTop: 3, display: "inline-block" }}>📍 View location</a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {/* points arrive every ~30 s now; the old "newest 100" cut the Start off */}
             <div style={{ fontWeight: 800, fontSize: 12.5, color: "var(--muted)", margin: "6px 0 8px" }}>
               Timeline ({keepIdx.length} stops · {pts.length} points · {totalKm.toFixed(2)} km)
@@ -6101,7 +6186,7 @@ function FieldModule({ mod }) {
                 <button key={t} onClick={() => setTaskTab(t)}
                   style={{ flex: 1, padding: "8px 6px", borderRadius: 7, border: "none", fontWeight: 800, fontSize: 12.5,
                     background: on ? "var(--navy)" : "transparent", color: on ? "#fff" : "var(--navy)" }}>
-                  {t === "Received" ? "📥 Received" : "📤 Sent"} ({n})
+                  {t} ({n})
                 </button>
               );
             })}

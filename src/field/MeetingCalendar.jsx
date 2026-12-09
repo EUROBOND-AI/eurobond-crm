@@ -6,15 +6,18 @@ import ScreenHead from "../components/ScreenHead.jsx";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/* same codes and colours the admin Attendance Sheet uses */
+/* Each state a clearly different colour. Only Leave and Absent share the same
+   red (as asked); everything else is distinct so a glance tells them apart.
+   MEET (customer meetings / appointments) has its own pink. */
 const CODE_STYLE = {
-  P:   { bg: "#e8f7ee", color: "#1f7a44", label: "Present" },
-  T:   { bg: "#eef1ff", color: "#3949ab", label: "Tour" },
-  WFH: { bg: "#fff7e0", color: "#9a7500", label: "WFH" },
-  L:   { bg: "#fdecec", color: "#c03636", label: "Leave" },
-  HO:  { bg: "#e0f0ff", color: "#1565c0", label: "Holiday" },
-  A:   { bg: "#fdecec", color: "#c03636", label: "Absent" },
-  S:   { bg: "#f1f3f8", color: "#8a93a8", label: "Weekly Off" },
+  P:    { bg: "#e4f7ea", color: "#1f7a44", label: "Present" },     // green
+  T:    { bg: "#e5ecff", color: "#2f4ad0", label: "Tour" },        // blue
+  WFH:  { bg: "#fff2d2", color: "#9a6b00", label: "WFH" },         // amber
+  L:    { bg: "#fde3e3", color: "#c62828", label: "Leave" },       // red
+  A:    { bg: "#fde3e3", color: "#c62828", label: "Absent" },      // red (same as Leave)
+  HO:   { bg: "#efe3fb", color: "#7b1fa2", label: "Holiday" },     // purple
+  S:    { bg: "#e9edf3", color: "#5f6b7a", label: "Weekly Off" },  // grey
+  MEET: { bg: "#ffe6f0", color: "#c2185b", label: "Meetings" },    // pink
 };
 
 /* an appointment may be saved as 2026-09-25 or 25-09-2026 depending on where it
@@ -333,22 +336,23 @@ export default function MeetingCalendar() {
                   style={{
                     height: 40, borderRadius: 9, display: "flex", flexDirection: "column",
                     alignItems: "center", justifyContent: "center", cursor: "pointer", position: "relative",
-                    background: isPick ? "var(--navy)" : isToday ? "#e8f0ff" : cs ? cs.bg : n ? "#f0fdf4" : "#f7f9fc",
-                    color: isPick ? "#fff" : cs ? cs.color : "var(--navy)",
+                    background: isPick ? "var(--navy)" : isToday ? "#e8f0ff" : cs ? cs.bg : n ? CODE_STYLE.MEET.bg : "#f7f9fc",
+                    color: isPick ? "#fff" : cs ? cs.color : n ? CODE_STYLE.MEET.color : "var(--navy)",
                     border: isToday && !isPick ? "1.5px solid #9dc0ff" : "1px solid transparent",
                     fontWeight: n || cs ? 800 : 600, fontSize: 12.5,
                   }}>
                   {d}
                   {/* attendance code (P/T/L/A…) top-right, like the admin sheet */}
                   {cs && !isPick && <span style={{ position: "absolute", top: 2, right: 3, fontSize: 8, fontWeight: 800, color: cs.color }}>{code}</span>}
-                  {n > 0 && <span style={{ position: "absolute", bottom: 4, width: 5, height: 5, borderRadius: 3, background: isPick ? "#fff" : "#1f9d55" }} />}
+                  {/* a meeting day always carries a pink dot, even over an attendance tint */}
+                  {n > 0 && <span style={{ position: "absolute", bottom: 4, width: 5, height: 5, borderRadius: 3, background: isPick ? "#fff" : CODE_STYLE.MEET.color }} />}
                 </div>
               );
             })}
           </div>
           {/* attendance legend */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid #eef1f8" }}>
-            {["P", "T", "L", "A", "HO", "S"].map((c) => (
+            {["P", "T", "WFH", "L", "A", "HO", "S", "MEET"].map((c) => (
               <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, fontWeight: 700, color: "var(--muted)" }}>
                 <span style={{ width: 11, height: 11, borderRadius: 3, background: CODE_STYLE[c].bg, border: `1px solid ${CODE_STYLE[c].color}` }} />
                 {CODE_STYLE[c].label}

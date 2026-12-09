@@ -456,6 +456,24 @@ export default function ModulePage({ cfgKey }) {
     });
   }, [filteredNoTab, tab, cfg, firstTab, knownTabs]);
 
+  /* Task module gets a Send / Received split for the logged-in admin user, the
+     same idea as the phone: Sent = tasks this person created, Received = tasks
+     assigned to them. "All" (the default) keeps the full view for a super-admin
+     or anyone who just wants everything. */
+  const [taskScope, setTaskScope] = useState("all");
+  const meAdmin = (auth.user && auth.user.name) || "";
+  const displayRows = useMemo(() => {
+    if (cfgKey !== "task" || taskScope === "all" || !meAdmin) return visible;
+    const meLc = meAdmin.trim().toLowerCase();
+    const inList = (v) => String(v || "").toLowerCase().split(",").map((x) => x.trim()).includes(meLc);
+    return visible.filter((r) => {
+      const sent = String(r.createdBy || "").trim().toLowerCase() === meLc;
+      const recv = inList(r.assignee) || inList(r.assignedTo)
+        || (Array.isArray(r.assigneeList) && r.assigneeList.map((x) => String(x).trim().toLowerCase()).includes(meLc));
+      return taskScope === "sent" ? sent : recv;
+    });
+  }, [visible, taskScope, cfgKey, meAdmin]);
+
   /* What a filter should offer: whatever the rows in front of you contain.
 
      Before Show there are no rows yet, and an empty dropdown cannot be set —
@@ -1076,6 +1094,20 @@ export default function ModulePage({ cfgKey }) {
         />
       )}
 
+      {/* Send / Received split for the task module (per the logged-in user) */}
+      {cfgKey === "task" && meAdmin && (
+        <div style={{ display: "flex", gap: 6, margin: "4px 0 12px" }}>
+          {[["all", "All"], ["sent", "Sent"], ["received", "Received"]].map(([k, lbl]) => (
+            <button key={k} onClick={() => setTaskScope(k)}
+              style={{ padding: "6px 14px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                border: "1px solid " + (taskScope === k ? "var(--navy)" : "var(--line)"),
+                background: taskScope === k ? "var(--navy)" : "#fff", color: taskScope === k ? "#fff" : "var(--muted)" }}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* the invitation to press Show comes first: on these modules nobody is
           waiting for the table yet, so "Loading…" only got in the way */}
       {gated && !shown ? (
@@ -1103,9 +1135,9 @@ export default function ModulePage({ cfgKey }) {
             </span>
           ) : undefined}
           columns={shownColumns}
-          rows={visible}
+          rows={displayRows}
           pageSize={25}
-          resetKey={String(tab || "")}
+          resetKey={String(tab || "") + "|" + taskScope}
           actions={cfg.actions !== false}
           selectable
           onBulkDelete={canDelete(permName(cfg)) ? handleBulkDelete : null}
@@ -1686,8 +1718,14 @@ function AdminProjectForward({ rec, onClose, onSent }) {
     setBusy(true);
     try {
       for (const pr of projects) {
-        const fwd = [...(pr.forwards || []), ...sel.map((to) => ({ to, note, by: "Admin", at: new Date().toLocaleString("en-IN") }))];
-        await api.update("projectProjection", pr._id, { ...pr, forwards: fwd });
+        /* re-fetch the FULL record — an admin list row can have heavy content
+           trimmed, so forwarding from it would wipe photos/contacts/items. */
+        let base = pr;
+        try { const d = await api.get("projectProjection", pr._id); base = { _id: d.record.id, ...d.record.data }; } catch {}
+        const fwd = [...(base.forwards || []), ...sel.map((to) => ({ to, note, by: "Admin", at: new Date().toLocaleString("en-IN") }))];
+        /* handover: `forwardedTo` lists who holds it now — it moves to their
+           app list (with the full remarks & history) and off the old owner's */
+        await api.update("projectProjection", base._id, { ...base, forwards: fwd, forwardedTo: sel, forwardedBy: "Admin", forwardedAt: new Date().toISOString() });
         for (const to of sel) { try { await api.create("notification", { title: "Project Forwarded", message: `Admin forwarded "${pr.projectName}"${note ? ": " + note : ""}`, to, link: "/app/m/projectProjection", at: new Date().toISOString() }); } catch {} }
       }
       onSent();

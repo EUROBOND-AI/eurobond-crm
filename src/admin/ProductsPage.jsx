@@ -54,9 +54,9 @@ const CATS = {
     key: "louvers", module: "louvers", label: "Louvers",
     nameField: { k: "productCode", label: "Product Code", ph: "e.g. LV-01" },
     detail: [
-      { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
+      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      { k: "width", label: "Width", ph: "e.g. 100 mm" },
+      { k: "width", label: "Louvers Width", ph: "e.g. 100 mm" },
       { k: "price", label: "Price", num: true, ph: "e.g. 450" },
     ],
   },
@@ -64,9 +64,9 @@ const CATS = {
     key: "fins", module: "fins", label: "Fins",
     nameField: { k: "productCode", label: "Product Code", ph: "e.g. FN-01" },
     detail: [
-      { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
+      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
-      { k: "size", label: "Size", ph: "e.g. 50x100" },
+      { k: "size", label: "Fins Size", ph: "e.g. 50x100" },
       { k: "price", label: "Price", num: true, ph: "e.g. 400" },
     ],
   },
@@ -74,12 +74,12 @@ const CATS = {
     key: "shapes", module: "shapes", label: "Shapes",
     nameField: { k: "shapeCode", label: "Shape Code", ph: "e.g. SH-01" },
     detail: [
-      { k: "colourCode", label: "Colour Code / Series Code", ph: "e.g. ER 501" },
+      { k: "colourCode", label: "Colour Code / Series name", ph: "e.g. ER 501" },
       { k: "colour", label: "Colour", ph: "e.g. Brush Silver" },
       { k: "gradeCode", label: "Grade Code", ph: "e.g. 3BRB" },
       /* price depends on size, so size lives on the master row (one row per
          size, each with its own price) — the three fixed sizes */
-      { k: "size", label: "Size", select: ["500 x 500", "1000 x 1000", "250 x 1000"] },
+      { k: "size", label: "Shapes Size", select: ["500 x 500", "1000 x 1000", "250 x 1000"] },
       { k: "price", label: "Price", num: true, ph: "e.g. 150" },
     ],
   },

@@ -9,7 +9,7 @@ const CATS = ["Louvers", "Fins", "Shapes", "ACP"];
 const MODULE = { Louvers: "louvers", Fins: "fins", Shapes: "shapes" };
 const NAMEFIELD = { Louvers: "productCode", Fins: "productCode", Shapes: "shapeCode" };
 const MEASURE = { Louvers: "width", Fins: "size", Shapes: "size" };
-const MEASURE_LABEL = { Louvers: "Width", Fins: "Size", Shapes: "Size" };
+const MEASURE_LABEL = { Louvers: "Louvers Width", Fins: "Fins Size", Shapes: "Shapes Size" };
 
 export default function PriceList() {
   const [cat, setCat] = useState("Louvers");
@@ -90,7 +90,7 @@ export default function PriceList() {
 
         {grade && (
           <>
-            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Colour Code{cat !== "ACP" ? " / Series" : ""}</label>
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Colour Code{cat !== "ACP" ? " / Series name" : ""}</label>
             <select value={colour} onChange={(e) => { setColour(e.target.value); setMeasure(""); }} style={sel}>
               <option value="">— Select —</option>
               {colours.map((c) => <option key={c} value={c}>{c}</option>)}

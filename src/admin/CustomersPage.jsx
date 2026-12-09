@@ -587,12 +587,20 @@ export default function CustomersPage() {
                 <div style={{ fontWeight: 800, fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>📋 Follow-up History</div>
                 <div style={{ display: "grid", gap: 8 }}>
                   {view.updates.slice().reverse().map((u, i) => (
-                    <div key={i} style={{ borderLeft: "3px solid var(--accent)", background: "#f6f8fd", borderRadius: 8, padding: "8px 10px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <b>{u.type || "Follow Up"}</b>
+                    <div key={i} style={{ borderLeft: `3px solid ${u.revisit ? "#8854d0" : "var(--accent)"}`, background: u.revisit ? "#f7f4fd" : "#f6f8fd", borderRadius: 8, padding: "8px 10px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, alignItems: "center" }}>
+                        <b>{u.revisit ? "🔁 Revisit" : (u.type || "Follow Up")}</b>
                         <span style={{ color: "var(--muted)", fontSize: 11 }}>{u.date || (u.at ? String(u.at).slice(0, 10) : "")}</span>
                       </div>
                       {u.remark && <div style={{ fontSize: 11.5, marginTop: 2 }}>{u.remark}</div>}
+                      {u.by && <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 2 }}>by {u.by}</div>}
+                      {/* a revisit carries where it happened — show the located pin */}
+                      {u.lat && u.lng && (
+                        <a href={`https://www.google.com/maps?q=${u.lat},${u.lng}`} target="_blank" rel="noreferrer"
+                          style={{ fontSize: 11, color: "#2f4ad0", fontWeight: 700, marginTop: 3, display: "inline-block" }}>
+                          📍 {u.address ? u.address : "View location"}
+                        </a>
+                      )}
                     </div>
                   ))}
                 </div>
