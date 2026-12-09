@@ -626,6 +626,24 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
     } catch (e) { alert(e.message); setBusy(false); }
   };
 
+  /* Re-approve an already-approved statement with a changed amount. Once a
+     statement is approved the amount was locked; this lets the admin correct
+     only the approved amount and approve it again. */
+  const reApprove = async () => {
+    const cur = Number(r.approvedAmount || total) || 0;
+    const input = window.prompt("Re-approve this statement.\nEnter the new APPROVED amount (₹):", String(cur));
+    if (input === null) return;
+    const v = Number(String(input).replace(/[^\d.]/g, ""));
+    if (!v || v <= 0) { alert("Please enter a valid amount."); return; }
+    if (!window.confirm(`Re-approve for ₹${v.toLocaleString("en-IN")}?`)) return;
+    setBusy(true);
+    try {
+      await api.update("expense", r._id, { ...r, status: "Approved", approvedAmount: v, reApproved: true, approvedBy: (auth.user?.name || auth.user?.username || "Admin"), approvedAt: new Date().toLocaleString("en-IN") });
+      try { await api.create("notification", { title: "Expense Re-approved ✓", message: `Your expense statement was re-approved (₹${v.toLocaleString("en-IN")}).`, to: r.user || r.createdBy || "", forUser: r.createdById, link: "/app/expense", at: new Date().toISOString() }); } catch {}
+      onDone();
+    } catch (e) { alert(e.message); setBusy(false); }
+  };
+
   const doReject = async () => {
     if (!remark.trim()) { alert("Please enter a reject reason."); return; }
     setBusy(true);
@@ -850,7 +868,15 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
               {/* #3 — who approved/rejected it, and when */}
               {(r.approvedBy || r.approvedAt) && (
                 <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--muted)", marginTop: 3 }}>
-                  {isRej ? "actioned by" : "by"} {r.approvedBy || "Admin"}{r.approvedAt ? ` · ${r.approvedAt}` : ""}
+                  {isRej ? "actioned by" : "by"} {r.approvedBy || "Admin"}{r.approvedAt ? ` · ${r.approvedAt}` : ""}{r.reApproved ? " · re-approved" : ""}
+                </div>
+              )}
+              {/* Re-approval — only while it is still at Approved (not yet pushed
+                  to Accounts), and only for someone who can decide. Changes the
+                  approved amount and approves again. */}
+              {!isRej && r.status === "Approved" && canDecide && !editing && (
+                <div style={{ marginTop: 10 }}>
+                  <button className="btn btn-soft" disabled={busy} onClick={reApprove}>✎ Re-approve (change amount)</button>
                 </div>
               )}
             </div>

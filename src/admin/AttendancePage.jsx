@@ -880,7 +880,13 @@ export default function AttendancePage() {
                 {custVisits.map((v, i) => (
                   <div key={i} style={{ borderLeft: "3px solid #8b5cf6", background: "#fff", borderRadius: 8, padding: "8px 10px", marginBottom: 7, boxShadow: "var(--shadow)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: "#8b5cf6", background: "#f1ebff", padding: "1px 7px", borderRadius: 6 }}>Visit {i + 1}</span>
+                      <span style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: "#8b5cf6", background: "#f1ebff", padding: "1px 7px", borderRadius: 6 }}>Visit {i + 1}</span>
+                        {/* new customer vs a revisit, so a day's visits read at a glance */}
+                        {v.revisit
+                          ? <span style={{ fontSize: 10, fontWeight: 800, color: "#8854d0", background: "#efe7fb", padding: "1px 7px", borderRadius: 6 }}>Revisit</span>
+                          : <span style={{ fontSize: 10, fontWeight: 800, color: "#1f7a44", background: "#e4f7ea", padding: "1px 7px", borderRadius: 6 }}>New</span>}
+                      </span>
                       <span style={{ fontSize: 11, fontWeight: 700 }}>{v.partyName || v.customer || "Customer"}</span>
                     </div>
                     {v.address && <div style={{ fontSize: 11.5, color: "var(--ink)", marginBottom: 2 }}>{v.address}</div>}

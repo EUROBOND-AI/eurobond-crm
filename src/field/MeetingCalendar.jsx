@@ -10,14 +10,16 @@ const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
    red (as asked); everything else is distinct so a glance tells them apart.
    MEET (customer meetings / appointments) has its own pink. */
 const CODE_STYLE = {
-  P:    { bg: "#e4f7ea", color: "#1f7a44", label: "Present" },     // green
-  T:    { bg: "#e5ecff", color: "#2f4ad0", label: "Tour" },        // blue
-  WFH:  { bg: "#fff2d2", color: "#9a6b00", label: "WFH" },         // amber
-  L:    { bg: "#fde3e3", color: "#c62828", label: "Leave" },       // red
+  P:    { bg: "#e4f7ea", color: "#1f7a44", label: "Present" },     // green (light)
+  T:    { bg: "#e5ecff", color: "#2f4ad0", label: "Tour" },        // blue  (light)
+  WFH:  { bg: "#fff2d2", color: "#9a6b00", label: "WFH" },         // amber (kept for tinting, not in legend)
+  L:    { bg: "#fde3e3", color: "#c62828", label: "Leave" },       // red   (light)
   A:    { bg: "#fde3e3", color: "#c62828", label: "Absent" },      // red (same as Leave)
-  HO:   { bg: "#efe3fb", color: "#7b1fa2", label: "Holiday" },     // purple
-  S:    { bg: "#e9edf3", color: "#5f6b7a", label: "Weekly Off" },  // grey
-  MEET: { bg: "#ffe6f0", color: "#c2185b", label: "Meetings" },    // pink
+  S:    { bg: "#e9edf3", color: "#5f6b7a", label: "Weekly Off" },  // grey  (light)
+  /* Holiday and Meetings use DARK solid fills with white text, so they stand
+     out strongly from the light attendance tints. */
+  HO:   { bg: "#5b1a8a", color: "#ffffff", dark: true, label: "Holiday" },   // deep purple
+  MEET: { bg: "#9c1549", color: "#ffffff", dot: "#9c1549", dark: true, label: "Meetings" }, // deep magenta
 };
 
 /* an appointment may be saved as 2026-09-25 or 25-09-2026 depending on where it
@@ -47,7 +49,12 @@ export default function MeetingCalendar() {
   const [loading, setLoading] = useState(true);
   /* my attendance status per day of the visible month (#7) */
   const [attByDay, setAttByDay] = useState({});
+  /* false until the month's attendance colours are worked out, so the grid can
+     show a skeleton and then appear already coloured (no 2-second flash of a
+     plain calendar that then fills in) */
+  const [attReady, setAttReady] = useState(false);
   useEffect(() => {
+    setAttReady(false);
     const y = cur.getFullYear(), m = cur.getMonth();
     const mm = String(m + 1).padStart(2, "0");
     const dim = new Date(y, m + 1, 0).getDate();
@@ -97,8 +104,8 @@ export default function MeetingCalendar() {
           }
           if (code) map[ds] = code;
         }
-        if (!cancelled) setAttByDay(map);
-      } catch { if (!cancelled) setAttByDay({}); }
+        if (!cancelled) { setAttByDay(map); setAttReady(true); }
+      } catch { if (!cancelled) { setAttByDay({}); setAttReady(true); } }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -323,6 +330,15 @@ export default function MeetingCalendar() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4, marginBottom: 6 }}>
             {DOW.map((d) => <div key={d} style={{ textAlign: "center", fontSize: 10.5, fontWeight: 800, color: "var(--muted)" }}>{d}</div>)}
           </div>
+          {/* until the attendance colours and meetings are both ready, show a
+              skeleton grid — the real grid then appears already coloured */}
+          {!(attReady && !loading) ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4 }}>
+              {Array.from({ length: 42 }).map((_, i) => (
+                <div key={i} className="eb-skel" style={{ height: 40, borderRadius: 9, background: "#eef1f6" }} />
+              ))}
+            </div>
+          ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4 }}>
             {cells.map((d, i) => {
               if (!d) return <div key={i} />;
@@ -331,28 +347,36 @@ export default function MeetingCalendar() {
               const isToday = key === todayIso, isPick = key === pick;
               const code = attByDay[key];
               const cs = code ? CODE_STYLE[code] : null;
+              /* work out the cell's fill, text and whether it is a dark fill,
+                 so the dot and code letter always sit on the right contrast */
+              let bg, fg, dark;
+              if (isPick) { bg = "var(--navy)"; fg = "#fff"; dark = true; }
+              else if (isToday) { bg = "#e8f0ff"; fg = "var(--navy)"; dark = false; }
+              else if (cs) { bg = cs.bg; fg = cs.color; dark = !!cs.dark; }
+              else if (n) { bg = CODE_STYLE.MEET.bg; fg = "#fff"; dark = true; }
+              else { bg = "#f7f9fc"; fg = "var(--navy)"; dark = false; }
               return (
                 <div key={i} onClick={() => setPick(key)}
                   style={{
                     height: 40, borderRadius: 9, display: "flex", flexDirection: "column",
                     alignItems: "center", justifyContent: "center", cursor: "pointer", position: "relative",
-                    background: isPick ? "var(--navy)" : isToday ? "#e8f0ff" : cs ? cs.bg : n ? CODE_STYLE.MEET.bg : "#f7f9fc",
-                    color: isPick ? "#fff" : cs ? cs.color : n ? CODE_STYLE.MEET.color : "var(--navy)",
+                    background: bg, color: fg,
                     border: isToday && !isPick ? "1.5px solid #9dc0ff" : "1px solid transparent",
                     fontWeight: n || cs ? 800 : 600, fontSize: 12.5,
                   }}>
                   {d}
                   {/* attendance code (P/T/L/A…) top-right, like the admin sheet */}
-                  {cs && !isPick && <span style={{ position: "absolute", top: 2, right: 3, fontSize: 8, fontWeight: 800, color: cs.color }}>{code}</span>}
-                  {/* a meeting day always carries a pink dot, even over an attendance tint */}
-                  {n > 0 && <span style={{ position: "absolute", bottom: 4, width: 5, height: 5, borderRadius: 3, background: isPick ? "#fff" : CODE_STYLE.MEET.color }} />}
+                  {cs && !isPick && <span style={{ position: "absolute", top: 2, right: 3, fontSize: 8, fontWeight: 800, color: fg }}>{code}</span>}
+                  {/* a meeting day always carries a dot — white on a dark fill, deep magenta on a light one */}
+                  {n > 0 && <span style={{ position: "absolute", bottom: 4, width: 5, height: 5, borderRadius: 3, background: dark ? "#fff" : CODE_STYLE.MEET.dot }} />}
                 </div>
               );
             })}
           </div>
+          )}
           {/* attendance legend */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid #eef1f8" }}>
-            {["P", "T", "WFH", "L", "A", "HO", "S", "MEET"].map((c) => (
+            {["P", "T", "L", "A", "HO", "S", "MEET"].map((c) => (
               <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, fontWeight: 700, color: "var(--muted)" }}>
                 <span style={{ width: 11, height: 11, borderRadius: 3, background: CODE_STYLE[c].bg, border: `1px solid ${CODE_STYLE[c].color}` }} />
                 {CODE_STYLE[c].label}

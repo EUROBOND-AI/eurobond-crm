@@ -3019,12 +3019,15 @@ function FieldFollowUpQuick({ add }) {
                   type: nextMeet.date ? `Next ${nextMeet.type || "Visit"}` : "Follow Up",
                   remark: remark || nextMeet.note || "",
                   at: new Date().toLocaleString("en-IN"),
+                  /* carry the revisit flag + where it happened into the history
+                     line, so admin can mark it Revisit and show its location */
+                  revisit: true, by: CU().name, ...loc,
                 }],
               });
               if (nextMeet.date) scheduleMeetingReminder(cust.name, nextMeet.date, nextMeet.note || remark, nextMeet.time, nextMeet.type);
               nav("/app/customers");
             } catch (e) { alert(e.message); setBusy(false); }
-          }}>Save</button>
+          }}>{busy ? "Saving…" : "Save"}</button>
       </div>
     </>
   );
@@ -3335,7 +3338,10 @@ function FieldFollowUpNew({ add, editData }) {
               contactDesignation: primary.designation || "",
               mobile: primary.mobile, place: f.address.split(",").slice(0, 2).join(",").trim(),
               status: "To-Do", createdBy: CU().name,
-              updates: [{ date: new Date().toISOString().slice(0, 10), type: f.type, remark: f.notes, at: new Date().toLocaleString("en-IN") }],
+              /* a top-level date so this new customer shows as a located visit in
+                 the HOD team tracking and admin (tagged "New", revisit stays off) */
+              date: new Date().toISOString().slice(0, 10),
+              updates: [{ date: new Date().toISOString().slice(0, 10), type: f.type, remark: f.notes, at: new Date().toLocaleString("en-IN"), by: CU().name, lat: f.lat || null, lng: f.lng || null }],
             });
             /* no automatic WhatsApp on save — the one-tap button above sends it once */
             if (f.nextMeetingDate) scheduleMeetingReminder(f.partyName, f.nextMeetingDate, f.nextMeetingRemark, f.nextMeetingTime, "Meeting");
@@ -3851,11 +3857,18 @@ function ProjectMention({ rec, isSpec, onClose, onSaved }) {
 }
 
 function ProjectForward({ rec, onClose, onSaved }) {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState([]);   // full objects, to read role/designation
   const [to, setTo] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.listUsers().then((d) => setUsers((d.users || []).filter((u) => u.status == 1).map((u) => u.name))).catch(() => {}); }, []);
+  /* a Specs project is handed only to a Specs person, a Sales project only to a
+     Sales person — never mixed */
+  const sideSpec = !!rec.isSpec;
+  useEffect(() => { api.listUsers().then((d) => setUsers((d.users || []).filter((u) => u.status == 1))).catch(() => {}); }, []);
+  const sideNames = (() => {
+    const picked = users.filter((u) => sideSpec ? /spec/i.test(`${u.role || ""} ${u.designation || ""}`) : /sales/i.test(`${u.role || ""} ${u.designation || ""}`)).map((u) => u.name);
+    return picked.length ? picked : users.map((u) => u.name);
+  })();
   const save = async () => {
     if (!to) { alert("Select a person"); return; }
     setBusy(true);
@@ -3866,9 +3879,19 @@ function ProjectForward({ rec, onClose, onSaved }) {
       let base = rec;
       try { const d = await api.get("projectProjection", rec._id); base = { _id: d.record.id, ...d.record.data }; } catch {}
       const fwd = [...(base.forwards || []), { to, note, by: CU().name, at: new Date().toLocaleString("en-IN") }];
-      /* handover: `forwardedTo` is who holds it now — it leaves my list and
-         goes to theirs, keeping the full forwards trail + all remarks */
-      await api.update("projectProjection", base._id, { ...base, forwards: fwd, forwardedTo: [to], forwardedBy: CU().name, forwardedAt: new Date().toISOString() });
+      /* handover: it moves to the new owner — Created By and the side's person
+         field follow, so admin and the app read the new owner. The full forwards
+         trail + all remarks travel with the record. */
+      const sideField = base.isSpec ? { specPerson: to } : { salesPerson: to };
+      await api.update("projectProjection", base._id, { ...base, ...sideField, createdBy: to, forwards: fwd, forwardedTo: [to], forwardedBy: CU().name, forwardedAt: new Date().toISOString() });
+      /* move the same side's person on any linked Sales⇄Spec mention records */
+      try {
+        for (const mod of ["salesToSpec", "specToSales"]) {
+          const md = await api.list(mod, false).catch(() => ({ records: [] }));
+          const linked = (md.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => r.projId === base._id);
+          for (const lk of linked) await api.update(mod, lk._id, { ...lk, ...(base.isSpec ? { specPerson: to } : { salesPerson: to }) });
+        }
+      } catch {}
       try { await api.create("notification", { title: "Project Forwarded", message: `${CU().name} forwarded "${rec.projectName}"${note ? ": " + note : ""}`, to, link: "/app/m/projectProjection", at: new Date().toISOString() }); } catch {}
       onSaved();
     } catch (e) { alert(e.message); setBusy(false); }
@@ -3877,8 +3900,8 @@ function ProjectForward({ rec, onClose, onSaved }) {
     <div style={{ position: "fixed", inset: 0, background: "rgba(10,16,40,.55)", zIndex: 9999, display: "grid", placeItems: "center", padding: 16 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, maxWidth: 400, width: "100%", padding: 18 }}>
         <h3 style={{ marginTop: 0 }}>Forward Project</h3>
-        <label style={{ fontWeight: 800, fontSize: 13 }}>Forward to</label>
-        <SearchSelect value={to} onChange={setTo} options={users} placeholder="Search person..." />
+        <label style={{ fontWeight: 800, fontSize: 13 }}>Forward to <span style={{ color: sideSpec ? "#7b1fa2" : "#2f4ad0", fontWeight: 700 }}>· {sideSpec ? "Specs persons only" : "Sales persons only"}</span></label>
+        <SearchSelect value={to} onChange={setTo} options={sideNames} placeholder="Search person..." />
         <div style={{ height: 10 }} />
         <label style={{ fontWeight: 800, fontSize: 13 }}>Note (optional)</label>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} style={{ width: "100%", marginBottom: 12 }} />
@@ -4902,13 +4925,13 @@ function FieldTeamTracking() {
       const d = await api.attTrack(s.id);
       setPts((d.points || []).map((p) => ({ lat: +p.lat, lng: +p.lng, accuracy: +p.accuracy || null, recorded_at: p.recorded_at, battery: p.battery, online: p.online, address: p.address })));
     } catch { setPts([]); }
-    /* this member's located REVISITS today — a revisit is a customer follow-up
-       that carried GPS, so it belongs on the team-tracking day alongside the
-       route. Read straight from the follow-up records (reliable, no aggregate). */
+    /* this member's located customer visits today — new customers and revisits
+       alike, each tagged, exactly like the admin "Customer Visits" list. Read
+       straight from the follow-up records (reliable, no aggregate). */
     try {
       const fd = await api.list("followup", false);
       const list = (fd.records || []).map((r) => ({ _id: r.id, ...r.data }))
-        .filter((r) => r.revisit && (r.createdBy === s.name) && String(r.date || "").slice(0, 10) === today);
+        .filter((r) => (r.createdBy === s.name) && String(r.date || "").slice(0, 10) === today && r.lat && r.lng);
       setRevs(list);
     } catch { setRevs([]); }
   };
@@ -4958,18 +4981,25 @@ function FieldTeamTracking() {
             <span style={{ fontWeight: 800, fontSize: 12.5, color: statusColor(sel.app_status) }}>● {gpsLabel(sel.app_status)}</span>
           </div>
           <div style={{ padding: "4px 16px 12px" }}>
-            {/* this member's located revisits today */}
+            {/* this member's located customer visits today — New / Revisit tagged */}
             {revs.length > 0 && (
               <div style={{ marginBottom: 12 }}>
-                <div style={{ fontWeight: 800, fontSize: 12.5, color: "#8854d0", margin: "2px 0 8px" }}>🔁 Revisits today ({revs.length})</div>
+                <div style={{ fontWeight: 800, fontSize: 12.5, color: "#8854d0", margin: "2px 0 8px" }}>Customer Visits ({revs.length})</div>
                 {revs.map((r, i) => (
                   <div key={i} style={{ borderLeft: "3px solid #8854d0", background: "#f7f4fd", borderRadius: 8, padding: "8px 11px", marginBottom: 6 }}>
-                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>{r.customer || r.partyName || "Customer"}</div>
-                    {r.notes && <div style={{ fontSize: 11.5, marginTop: 2 }}>{r.notes}</div>}
-                    {r.lat && r.lng && (
-                      <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer"
-                        style={{ fontSize: 11, color: "#2f4ad0", fontWeight: 700, marginTop: 3, display: "inline-block" }}>📍 View location</a>
-                    )}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+                      <span style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: "#8854d0", background: "#efe7fb", padding: "1px 7px", borderRadius: 6 }}>Visit {i + 1}</span>
+                        {r.revisit
+                          ? <span style={{ fontSize: 9.5, fontWeight: 800, color: "#8854d0", background: "#efe7fb", padding: "1px 7px", borderRadius: 6 }}>Revisit</span>
+                          : <span style={{ fontSize: 9.5, fontWeight: 800, color: "#1f7a44", background: "#e4f7ea", padding: "1px 7px", borderRadius: 6 }}>New</span>}
+                      </span>
+                      <span style={{ fontSize: 12, fontWeight: 700 }}>{r.customer || r.partyName || "Customer"}</span>
+                    </div>
+                    {r.address && <div style={{ fontSize: 11, color: "var(--ink)", marginTop: 2 }}>{r.address}</div>}
+                    {r.notes && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{r.notes}</div>}
+                    <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer"
+                      style={{ fontSize: 11, color: "#2f4ad0", fontWeight: 700, marginTop: 3, display: "inline-block" }}>📍 View location</a>
                   </div>
                 ))}
               </div>
@@ -6181,12 +6211,11 @@ function FieldModule({ mod }) {
           <div style={{ display: "flex", gap: 6, background: "#eef1ff", borderRadius: 10, padding: 4, marginBottom: 12 }}>
             {["Received", "Sent"].map((t) => {
               const on = taskTab === t;
-              const n = (rows || []).filter((r) => (t === "Sent" ? (r.createdBy || "") === meName : (r.createdBy || "") !== meName)).length;
               return (
                 <button key={t} onClick={() => setTaskTab(t)}
                   style={{ flex: 1, padding: "8px 6px", borderRadius: 7, border: "none", fontWeight: 800, fontSize: 12.5,
                     background: on ? "var(--navy)" : "transparent", color: on ? "#fff" : "var(--navy)" }}>
-                  {t} ({n})
+                  {t}
                 </button>
               );
             })}

@@ -330,6 +330,11 @@ export default function ModulePage({ cfgKey }) {
   const [tState, setTState] = useState("");
   const [tHod, setTHod] = useState("");
   const [tUser, setTUser] = useState("");   // #7 — the User step of the cascade
+  /* task only: the User step is split in two, because one person is both the
+     sender of some tasks and the receiver of others, and a single "All Users"
+     filter mixed the two. Sent = createdBy, Received = assignee. */
+  const [tSentBy, setTSentBy] = useState("");
+  const [tRecvBy, setTRecvBy] = useState("");
 
   const knownTabs = (cfg.tabs || []).map((t) => t.key);
   const firstTab = cfg.tabs?.[0]?.key;
@@ -432,10 +437,23 @@ export default function ModulePage({ cfgKey }) {
         const placeMatch = cfgKey === "task" ? taskMatchesPlace : recordMatchesPlace;
         list = list.filter((r) => placeMatch(r, allUsers, { zone: tZone, state: tState, hod: tHod }));
       }
-      if (tUser) list = list.filter((r) => recordPeople(r).map((x) => x.toLowerCase()).includes(tUser.toLowerCase()));
+      /* task splits the User step into Sent (createdBy) and Received (assignee);
+         every other module keeps the single combined User filter */
+      if (cfgKey === "task") {
+        if (tSentBy) list = list.filter((r) => String(r.createdBy || "").trim().toLowerCase() === tSentBy.toLowerCase());
+        if (tRecvBy) {
+          const want = tRecvBy.toLowerCase();
+          list = list.filter((r) => {
+            const names = Array.isArray(r.assigneeList) && r.assigneeList.length ? r.assigneeList : String(r.assignee || r.assignedTo || "").split(",");
+            return names.map((x) => String(x).trim().toLowerCase()).includes(want);
+          });
+        }
+      } else if (tUser) {
+        list = list.filter((r) => recordPeople(r).map((x) => x.toLowerCase()).includes(tUser.toLowerCase()));
+      }
     }
     return list;
-  }, [visibleRows, cfg, fUser, fHod, fSpec, fSales, fStatus, fStateM, projSide, fCity, fZone, fLead, fAssign, fFrom, fTo, cfgKey, tZone, tState, tHod, tUser, allUsers]);
+  }, [visibleRows, cfg, fUser, fHod, fSpec, fSales, fStatus, fStateM, projSide, fCity, fZone, fLead, fAssign, fFrom, fTo, cfgKey, tZone, tState, tHod, tUser, tSentBy, tRecvBy, allUsers]);
 
   /* the rows the tab is then chosen from — the totals count these, so filtering
      to twenty rows no longer still reads the full table */
@@ -456,23 +474,6 @@ export default function ModulePage({ cfgKey }) {
     });
   }, [filteredNoTab, tab, cfg, firstTab, knownTabs]);
 
-  /* Task module gets a Send / Received split for the logged-in admin user, the
-     same idea as the phone: Sent = tasks this person created, Received = tasks
-     assigned to them. "All" (the default) keeps the full view for a super-admin
-     or anyone who just wants everything. */
-  const [taskScope, setTaskScope] = useState("all");
-  const meAdmin = (auth.user && auth.user.name) || "";
-  const displayRows = useMemo(() => {
-    if (cfgKey !== "task" || taskScope === "all" || !meAdmin) return visible;
-    const meLc = meAdmin.trim().toLowerCase();
-    const inList = (v) => String(v || "").toLowerCase().split(",").map((x) => x.trim()).includes(meLc);
-    return visible.filter((r) => {
-      const sent = String(r.createdBy || "").trim().toLowerCase() === meLc;
-      const recv = inList(r.assignee) || inList(r.assignedTo)
-        || (Array.isArray(r.assigneeList) && r.assigneeList.map((x) => String(x).trim().toLowerCase()).includes(meLc));
-      return taskScope === "sent" ? sent : recv;
-    });
-  }, [visible, taskScope, cfgKey, meAdmin]);
 
   /* What a filter should offer: whatever the rows in front of you contain.
 
@@ -1011,14 +1012,30 @@ export default function ModulePage({ cfgKey }) {
             const zones = uniq(vu.map((u) => u.zone));
             const states = uniq(inZone.flatMap((u) => [u.state, ...String(u.states || "").split(",")]));
             const hods = hodNamesOf(inState.length ? inState : vu);
-            const users = uniq(inHod.map((u) => u.name));
+            /* on Project Projection the Sales/Specs toggle also narrows the User
+               list to that side — a Sales project is a sales person's, a Specs
+               project a spec person's, so the two should never be mixed here */
+            let inHodSide = inHod;
+            if (cfgKey === "projectProjection") {
+              const wantSpec = projSide === "Specs";
+              const picked = inHod.filter((u) => wantSpec ? /spec/i.test(`${u.role || ""} ${u.designation || ""}`) : /sales/i.test(`${u.role || ""} ${u.designation || ""}`));
+              if (picked.length) inHodSide = picked;
+            }
+            const users = uniq(inHodSide.map((u) => u.name));
             const sel = { padding: "8px 12px", borderRadius: 9, border: "1px solid var(--line)", fontSize: 13, background: "#fff" };
             return (
               <>
                 {zones.length > 0 && <select value={tZone} onChange={(e) => { setTZone(e.target.value); setTState(""); setTHod(""); setTUser(""); }} style={sel} title="Zone"><option value="">All Zones</option>{zones.map((z) => <option key={z}>{z}</option>)}</select>}
                 {states.length > 0 && <select value={tState} onChange={(e) => { setTState(e.target.value); setTHod(""); setTUser(""); }} style={sel} title="State"><option value="">All States</option>{states.map((z) => <option key={z}>{z}</option>)}</select>}
                 {hods.length > 0 && <select value={tHod} onChange={(e) => { setTHod(e.target.value); setTUser(""); }} style={sel} title="HOD"><option value="">All HODs</option>{hods.map((z) => <option key={z}>{z}</option>)}</select>}
-                {users.length > 0 && <select value={tUser} onChange={(e) => setTUser(e.target.value)} style={sel} title="User"><option value="">All Users</option>{users.map((z) => <option key={z}>{z}</option>)}</select>}
+                {/* task: two user filters — Sent by / Received by — so a name
+                    never mixes a person's sent and received tasks */}
+                {cfgKey === "task"
+                  ? (users.length > 0 && <>
+                      <select value={tSentBy} onChange={(e) => setTSentBy(e.target.value)} style={sel} title="Sent by"><option value="">All Users (Sent)</option>{users.map((z) => <option key={z}>{z}</option>)}</select>
+                      <select value={tRecvBy} onChange={(e) => setTRecvBy(e.target.value)} style={sel} title="Received by"><option value="">All Users (Received)</option>{users.map((z) => <option key={z}>{z}</option>)}</select>
+                    </>)
+                  : (users.length > 0 && <select value={tUser} onChange={(e) => setTUser(e.target.value)} style={sel} title="User"><option value="">All Users</option>{users.map((z) => <option key={z}>{z}</option>)}</select>)}
               </>
             );
           })()}
@@ -1094,20 +1111,6 @@ export default function ModulePage({ cfgKey }) {
         />
       )}
 
-      {/* Send / Received split for the task module (per the logged-in user) */}
-      {cfgKey === "task" && meAdmin && (
-        <div style={{ display: "flex", gap: 6, margin: "4px 0 12px" }}>
-          {[["all", "All"], ["sent", "Sent"], ["received", "Received"]].map(([k, lbl]) => (
-            <button key={k} onClick={() => setTaskScope(k)}
-              style={{ padding: "6px 14px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                border: "1px solid " + (taskScope === k ? "var(--navy)" : "var(--line)"),
-                background: taskScope === k ? "var(--navy)" : "#fff", color: taskScope === k ? "#fff" : "var(--muted)" }}>
-              {lbl}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* the invitation to press Show comes first: on these modules nobody is
           waiting for the table yet, so "Loading…" only got in the way */}
       {gated && !shown ? (
@@ -1135,9 +1138,9 @@ export default function ModulePage({ cfgKey }) {
             </span>
           ) : undefined}
           columns={shownColumns}
-          rows={displayRows}
+          rows={visible}
           pageSize={25}
-          resetKey={String(tab || "") + "|" + taskScope}
+          resetKey={String(tab || "")}
           actions={cfg.actions !== false}
           selectable
           onBulkDelete={canDelete(permName(cfg)) ? handleBulkDelete : null}
@@ -1706,26 +1709,55 @@ function AdminProjectMessage({ rec, onClose }) {
 
 function AdminProjectForward({ rec, onClose, onSent }) {
   const projects = rec.bulk ? rec.bulk : [rec];
-  const [users, setUsers] = useState([]);
+  /* which side these projects are on — a Specs project is handed only to a
+     Specs person, a Sales project only to a Sales person */
+  const sideSpec = !!projects[0]?.isSpec;
+  const [users, setUsers] = useState([]);       // full objects, to read role/designation
   const [uq, setUq] = useState("");
   const [sel, setSel] = useState([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.listUsers().then((d) => setUsers((d.users || []).filter((u) => u.status == 1).map((u) => u.name))).catch(() => {}); }, []);
+  useEffect(() => { api.listUsers().then((d) => setUsers((d.users || []).filter((u) => u.status == 1))).catch(() => {}); }, []);
+  /* classify a person by their role/designation text, the same cue the app uses */
+  const isSpecP = (u) => /spec/i.test(`${u.role || ""} ${u.designation || ""}`);
+  const isSalesP = (u) => /sales/i.test(`${u.role || ""} ${u.designation || ""}`);
+  /* only this side's people; if nobody is classified (no role data) fall back to
+     everyone so forwarding is never blocked */
+  const sideNames = (() => {
+    const picked = users.filter((u) => sideSpec ? isSpecP(u) : isSalesP(u)).map((u) => u.name);
+    return picked.length ? picked : users.map((u) => u.name);
+  })();
   const toggle = (u) => setSel((s) => s.includes(u) ? s.filter((x) => x !== u) : [...s, u]);
   const send = async () => {
     if (!sel.length) { alert("Select at least one person"); return; }
     setBusy(true);
     try {
+      /* the new holder (handover is to one owner; if several picked, the first
+         becomes owner and the rest are on the forwards trail) */
+      const owner = sel[0];
       for (const pr of projects) {
         /* re-fetch the FULL record — an admin list row can have heavy content
            trimmed, so forwarding from it would wipe photos/contacts/items. */
         let base = pr;
         try { const d = await api.get("projectProjection", pr._id); base = { _id: d.record.id, ...d.record.data }; } catch {}
         const fwd = [...(base.forwards || []), ...sel.map((to) => ({ to, note, by: "Admin", at: new Date().toLocaleString("en-IN") }))];
-        /* handover: `forwardedTo` lists who holds it now — it moves to their
-           app list (with the full remarks & history) and off the old owner's */
-        await api.update("projectProjection", base._id, { ...base, forwards: fwd, forwardedTo: sel, forwardedBy: "Admin", forwardedAt: new Date().toISOString() });
+        /* handover: it moves to the new owner — Created By becomes them, and the
+           side's person field (specPerson / salesPerson) follows, so admin and
+           the app both read the new owner. `forwardedTo` carries everyone it was
+           sent to; the full remarks & history travel with the record. */
+        const sideField = base.isSpec ? { specPerson: owner } : { salesPerson: owner };
+        await api.update("projectProjection", base._id, { ...base, ...sideField, createdBy: owner, forwards: fwd, forwardedTo: sel, forwardedBy: "Admin", forwardedAt: new Date().toISOString() });
+        /* if this project was mentioned across to the other desk, move the same
+           side's person on those linked Sales⇄Spec records too */
+        try {
+          for (const mod of ["salesToSpec", "specToSales"]) {
+            const md = await api.list(mod, false).catch(() => ({ records: [] }));
+            const linked = (md.records || []).map((r) => ({ _id: r.id, ...r.data })).filter((r) => r.projId === base._id);
+            for (const lk of linked) {
+              await api.update(mod, lk._id, { ...lk, ...(base.isSpec ? { specPerson: owner } : { salesPerson: owner }) });
+            }
+          }
+        } catch {}
         for (const to of sel) { try { await api.create("notification", { title: "Project Forwarded", message: `Admin forwarded "${pr.projectName}"${note ? ": " + note : ""}`, to, link: "/app/m/projectProjection", at: new Date().toISOString() }); } catch {} }
       }
       onSent();
@@ -1735,11 +1767,13 @@ function AdminProjectForward({ rec, onClose, onSent }) {
     <div style={{ position: "fixed", inset: 0, background: "rgba(10,16,40,.5)", zIndex: 9999, display: "grid", placeItems: "center", padding: 18 }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, maxWidth: 440, width: "100%", maxHeight: "88vh", overflowY: "auto", padding: 20 }}>
         <h3 style={{ marginTop: 0 }}>Forward {projects.length > 1 ? projects.length + " Projects" : "Project"}</h3>
-        <label style={{ fontWeight: 700, fontSize: 13, display: "block", marginBottom: 6 }}>Forward to ({sel.length} selected)</label>
+        <label style={{ fontWeight: 700, fontSize: 13, display: "block", marginBottom: 6 }}>
+          Forward to ({sel.length} selected) · <span style={{ color: sideSpec ? "#7b1fa2" : "#2f4ad0" }}>{sideSpec ? "Specs persons only" : "Sales persons only"}</span>
+        </label>
         <input value={uq} onChange={(e) => setUq(e.target.value)} placeholder="Search & pick people…" style={{ width: "100%", padding: "8px 11px", borderRadius: 9, border: "1.5px solid #d7dcef", fontSize: 13, marginBottom: 6 }} />
         {uq.trim() && (
           <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid #e3e8f5", borderRadius: 9, marginBottom: 8 }}>
-            {users.filter((u) => u.toLowerCase().includes(uq.toLowerCase()) && !sel.includes(u)).map((u) => (
+            {sideNames.filter((u) => u.toLowerCase().includes(uq.toLowerCase()) && !sel.includes(u)).map((u) => (
               <div key={u} onClick={() => { toggle(u); setUq(""); }} style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid #f4f6fc" }}>{u}</div>
             ))}
           </div>
