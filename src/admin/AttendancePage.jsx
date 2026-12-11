@@ -125,7 +125,7 @@ function downloadSessionExcel(s, points, visits) {
     ["EUROBOND — Attendance Session"],
     ["Date", s.work_date], ["Name", s.name], ["Emp Code", s.code || ""],
     ["Type", s.visit_type || "Local"], ["Area", s.visit_name || ""], ["HOD", s.manager || ""],
-    ["Zone", s.zone || ""], ["City", s.city || ""],
+    ["Zone", s.zone || ""], ["State", s.state || ""], ["City", s.city || ""],
     ["Login Time", rawTime(s.start_time) || ""],
     ["Logout Time", (rawTime(s.end_time) || "") + (Number(s.system_logout) === 1 ? " (System Logout)" : "")],
     ["Distance (km)", distKm.toFixed(2)],
@@ -157,7 +157,7 @@ function downloadSessionPdf(s, visits, points) {
     <h2>EUROBOND — Attendance Report</h2>
     <div class="kv"><b>Name:</b> ${s.name} (${s.code || "—"})</div>
     <div class="kv"><b>Date:</b> ${s.work_date} &nbsp; <b>Type:</b> ${s.visit_type || "Local"} &nbsp; <b>Area:</b> ${s.visit_name || "—"}</div>
-    <div class="kv"><b>HOD:</b> ${s.manager || "—"} &nbsp; <b>Zone:</b> ${s.zone || "—"} &nbsp; <b>City:</b> ${s.city || "—"}</div>
+    <div class="kv"><b>HOD:</b> ${s.manager || "—"} &nbsp; <b>Zone:</b> ${s.zone || "—"} &nbsp; <b>State:</b> ${s.state || "—"} &nbsp; <b>City:</b> ${s.city || "—"}</div>
     <div class="kv"><b>Login:</b> ${rawTime(s.start_time) || "—"} &nbsp; <b>Logout:</b> ${rawTime(s.end_time) || "—"} &nbsp; <b>Distance:</b> ${distKm.toFixed(2)} km</div>
     <div class="kv"><b>Start:</b> ${s.start_address || "—"}</div>
     <div class="kv"><b>End:</b> ${s.end_address || "—"}</div>
@@ -325,9 +325,9 @@ export default function AttendancePage() {
   }, [shown, loading, sessions, zone, stateF, hodF, user, gpsF, statusF]);
 
   const exportCsv = () => {
-    const head = '"Name","Code","Zone","City","Type","Area","Date","Start","End","Distance (km)","GPS Points","Status"';
+    const head = '"Name","Code","Zone","State","City","Type","Area","Date","Start","End","Distance (km)","GPS Points","Status"';
     const lines = filtered.map((s) => [
-      s.name, s.code || "", s.zone || "", s.city || "",
+      s.name, s.code || "", s.zone || "", s.state || "", s.city || "",
       s.visit_type || "Local", s.visit_name || "",
       s.work_date,
       s.start_time ? new Date(s.start_time).toLocaleTimeString("en-IN") : "",
@@ -752,12 +752,13 @@ export default function AttendancePage() {
       : filtered.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>No attendance found for the selected filters.</div>
       : (
         <div className="table-wrap"><table className="grid">
-          <thead><tr><th>Date</th><th>Zone</th><th>City</th><th>HOD</th><th>Emp Code</th><th>Emp Name</th><th>Type</th><th>Area</th><th>Login Time</th><th>Logout Time</th><th>Distance</th><th>Reading In</th><th>Reading Out</th><th>GPS Status</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Date</th><th>Zone</th><th>State</th><th>City</th><th>HOD</th><th>Emp Code</th><th>Emp Name</th><th>Type</th><th>Area</th><th>Login Time</th><th>Logout Time</th><th>Distance</th><th>Reading In</th><th>Reading Out</th><th>GPS Status</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>
             {filtered.slice((page - 1) * PAGE, page * PAGE).map((s) => (
               <tr key={s.id} style={s.marked_absent ? { background: "#fff5f5" } : undefined}>
                 <td>{s.work_date}</td>
                 <td>{s.zone || "—"}</td>
+                <td>{s.state || "—"}</td>
                 <td>{s.city || "—"}</td>
                 <td>{s.manager || "—"}</td>
                 <td>{s.code || "—"}</td>
