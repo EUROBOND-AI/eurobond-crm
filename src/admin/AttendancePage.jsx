@@ -325,9 +325,11 @@ export default function AttendancePage() {
   }, [shown, loading, sessions, zone, stateF, hodF, user, gpsF, statusF]);
 
   const exportCsv = () => {
-    const head = '"Name","Code","Zone","City","Date","Start","End","Distance (km)","GPS Points","Status"';
+    const head = '"Name","Code","Zone","City","Type","Area","Date","Start","End","Distance (km)","GPS Points","Status"';
     const lines = filtered.map((s) => [
-      s.name, s.code || "", s.zone || "", s.city || "", s.work_date,
+      s.name, s.code || "", s.zone || "", s.city || "",
+      s.visit_type || "Local", s.visit_name || "",
+      s.work_date,
       s.start_time ? new Date(s.start_time).toLocaleTimeString("en-IN") : "",
       s.end_time ? new Date(s.end_time).toLocaleTimeString("en-IN") : "Running",
       Number(liveKm[s.id] != null ? liveKm[s.id] : (s.distance_km || 0)).toFixed(2), s.points_count,
