@@ -808,94 +808,94 @@ function FieldLogin({ onLogin }) {
     } catch (e) { setErr(e.message || "Invalid OTP"); setBusy(false); }
   };
 
+  /* pill input + coral button styling, shared by both steps */
+  const pill = { width: "100%", boxSizing: "border-box", background: "#fff", border: "none", borderRadius: 999, padding: "15px 20px", fontSize: 15, color: "#1b2660", outline: "none", boxShadow: "0 10px 24px rgba(10,24,80,.18)", marginBottom: 14 };
+  const coralBtn = { width: "100%", border: "none", borderRadius: 999, padding: "15px 14px", fontSize: 15.5, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg,#ff7d5a,#ff5f6d)", boxShadow: "0 14px 30px rgba(255,95,90,.42)", cursor: "pointer", letterSpacing: .3 };
+
   return (
-    <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "#eef3fb", overflow: "hidden" }}>
-      {/* two-tone background — layered WAVE divider + soft 3D sheen (original),
-          with floating glass cards added in the blue area for a little depth */}
-      <div style={{ position: "absolute", inset: 0, zIndex: 0 }}>
-        <div style={{
-          position: "absolute", top: 0, left: 0, right: 0, height: "50%",
-          background: "linear-gradient(150deg,#0a3685 0%,#1a5ec6 55%,#2f7ce2 100%)",
-          overflow: "hidden",
-        }}>
-          {/* 3D light sheen */}
-          <div style={{ position: "absolute", top: "-30%", left: "-16%", width: "88%", height: "96%", transform: "rotate(-10deg)", background: "radial-gradient(ellipse at center, rgba(255,255,255,.26), rgba(255,255,255,0) 62%)" }} />
-          <div style={{ position: "absolute", top: "4%", right: "-10%", width: "58%", height: "64%", background: "radial-gradient(ellipse at center, rgba(140,194,255,.34), rgba(140,194,255,0) 60%)" }} />
-          {/* floating 3D glass cards — tucked near the top corners so they peek
-              out beside the logo badge */}
-          <div style={{ position: "absolute", top: "3%", right: "4%", width: 112, height: 68, borderRadius: 16, background: "rgba(255,255,255,0.13)", border: "1px solid rgba(255,255,255,0.28)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", boxShadow: "0 22px 46px rgba(0,0,0,.32)", transform: "rotate(-11deg)" }} />
-          <div style={{ position: "absolute", top: "7%", left: "4%", width: 88, height: 54, borderRadius: 14, background: "rgba(255,255,255,0.10)", border: "1px solid rgba(255,255,255,0.22)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", boxShadow: "0 16px 36px rgba(0,0,0,.28)", transform: "rotate(9deg)" }} />
-          {/* layered wave — a lighter wave behind, a solid wave in front, with a soft upward shadow for depth */}
-          <svg viewBox="0 0 390 92" preserveAspectRatio="none" style={{ position: "absolute", left: 0, right: 0, bottom: -1, width: "100%", height: 94, display: "block", filter: "drop-shadow(0 -5px 9px rgba(8,36,92,.16))" }}>
-            <path d="M0,46 C70,18 135,74 205,50 C280,24 330,66 390,40 L390,92 L0,92 Z" fill="#d9e4f6" opacity="0.6" />
-            <path d="M0,58 C70,32 140,86 210,60 C290,30 342,72 390,54 L390,92 L0,92 Z" fill="#eef3fb" />
-          </svg>
-        </div>
-      </div>
+    <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(165deg,#2740cf 0%,#3353e0 55%,#4a6bff 100%)", overflow: "hidden" }}>
+      {/* coral organic blobs — top-left & bottom-right, like the reference */}
+      <svg viewBox="0 0 200 200" style={{ position: "absolute", top: -70, left: -60, width: 260, height: 260, zIndex: 0, opacity: .95 }}>
+        <path fill="#ff6f61" d="M44,-61C57,-52,67,-39,71,-24C75,-9,73,8,66,22C59,36,47,47,33,55C18,62,0,66,-18,63C-36,60,-55,50,-65,34C-75,18,-77,-4,-70,-22C-63,-40,-48,-54,-32,-62C-15,-70,3,-72,20,-71C37,-70,31,-70,44,-61Z" transform="translate(100 100)" />
+      </svg>
+      <svg viewBox="0 0 200 200" style={{ position: "absolute", bottom: -80, right: -70, width: 300, height: 300, zIndex: 0, opacity: .9 }}>
+        <path fill="#ff7a66" d="M41,-58C53,-50,62,-37,67,-23C72,-8,73,9,67,24C61,38,48,49,33,57C17,65,-1,69,-19,65C-37,61,-55,49,-64,33C-73,16,-73,-5,-66,-23C-59,-41,-45,-55,-29,-63C-13,-70,5,-70,41,-58Z" transform="translate(100 100)" />
+      </svg>
+      {/* soft light sheen */}
+      <div style={{ position: "absolute", top: "-18%", left: "-10%", width: "70%", height: "60%", background: "radial-gradient(ellipse at center, rgba(255,255,255,.22), rgba(255,255,255,0) 62%)", zIndex: 0 }} />
 
-      <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
-        <div style={{ width: "100%", maxWidth: 380, position: "relative" }}>
-          {/* company logo — floats just above the card, absolutely positioned so it
-              never shifts the card off the vertical centre (the card sits right on
-              the blue/white colour seam) */}
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: "100%", marginBottom: 22, display: "flex", justifyContent: "center" }}>
-            <div style={{ background: "#fff", borderRadius: 18, padding: "13px 26px", boxShadow: "0 16px 38px rgba(8,38,96,.30)" }}>
-              <img src={logoImg} alt="Eurobond" style={{ height: 46, display: "block" }} />
+      <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "28px 26px", overflowY: "auto" }}>
+        <div style={{ width: "100%", maxWidth: 360 }}>
+          {/* illustrated header — logo badge + a friendly announcement graphic */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 18 }}>
+            <div style={{ background: "#fff", borderRadius: 22, padding: "13px 24px", boxShadow: "0 18px 40px rgba(8,24,90,.34)" }}>
+              <img src={logoImg} alt="Eurobond" style={{ height: 42, display: "block" }} />
             </div>
+            <svg width="150" height="92" viewBox="0 0 150 92" style={{ marginTop: 10 }}>
+              {/* megaphone + sound waves + sparkles — welcoming "announcement" vibe */}
+              <circle cx="36" cy="54" r="30" fill="rgba(255,255,255,.12)" />
+              <path d="M26 48 L50 40 L50 68 L26 60 Z" fill="#ffd36e" />
+              <path d="M50 40 L62 34 L62 74 L50 68 Z" fill="#ff7a66" />
+              <rect x="22" y="48" width="6" height="12" rx="2" fill="#ffd36e" />
+              <path d="M70 46 q8 8 0 16" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".85" />
+              <path d="M78 40 q14 14 0 28" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".55" />
+              <g fill="#ffd36e">
+                <path d="M104 20 l2.4 5 5 2.4 -5 2.4 -2.4 5 -2.4 -5 -5 -2.4 5 -2.4 Z" />
+                <path d="M126 46 l1.8 3.6 3.6 1.8 -3.6 1.8 -1.8 3.6 -1.8 -3.6 -3.6 -1.8 3.6 -1.8 Z" />
+              </g>
+            </svg>
           </div>
 
-          <div style={{ background: "#fff", borderRadius: 22, padding: 26, boxShadow: "0 22px 54px rgba(11,60,140,.18), 0 4px 12px rgba(11,60,140,.08)", border: "1px solid #eef1f8" }}>
-            <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, marginBottom: 22 }}>
-              {step === 1 ? "Login with your mobile number — OTP will be sent to your registered email" : `Enter the OTP sent to ${maskedEmail || "your email"}`}
-            </p>
-            <div className="f-form" style={{ padding: 0 }}>
-              {step === 1 ? (
-                <>
-                  {kicked && (
-                    <div style={{ background: "#fdecec", color: "#c03636", borderRadius: 10, padding: "10px 12px", fontSize: 12.5, marginBottom: 12, fontWeight: 600 }}>
-                      You were signed out because this account was opened on another phone.
-                      One login can be used on one phone at a time.
-                    </div>
-                  )}
-                  <label>Mobile Number / Employee Code <b>*</b></label>
-                  <input
-                    placeholder="Mobile or code"
-                    value={mobile}
-                    onChange={(e) => { setMobile(e.target.value); setErr(""); }}
-                    onKeyDown={(e) => e.key === "Enter" && sendOtp()}
-                    style={{ width: "100%", marginBottom: 8, fontSize: 15, letterSpacing: 1, padding: "9px 11px" }}
-                  />
-                  {err && <div style={{ color: "#d64545", fontSize: 12.5, fontWeight: 700, margin: "6px 0" }}>{err}</div>}
-                  <button className="f-submit" style={{ width: "100%", marginTop: 6, padding: "11px 14px", fontSize: 14.5, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={sendOtp}>
-                    {busy ? "Sending OTP…" : "Send OTP"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <label>Enter OTP <b>*</b></label>
-                  <input
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="6-digit OTP"
-                    value={otp}
-                    onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "")); setErr(""); }}
-                    onKeyDown={(e) => e.key === "Enter" && verify()}
-                    style={{ width: "100%", marginBottom: 8, fontSize: 19, letterSpacing: 6, textAlign: "center", fontWeight: 800, padding: "9px 11px" }}
-                  />
-                  {err && <div style={{ color: "#d64545", fontSize: 12.5, fontWeight: 700, margin: "6px 0" }}>{err}</div>}
-                  <button className="f-submit" style={{ width: "100%", marginTop: 4, padding: "11px 14px", fontSize: 14.5, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={verify}>
-                    {busy ? "Verifying…" : "Verify & Login"}
-                  </button>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, fontSize: 12 }}>
-                    <button onClick={() => { setStep(1); setOtp(""); setErr(""); }} style={{ background: "none", border: "none", color: "var(--accent)", fontWeight: 700, cursor: "pointer" }}>← Change number</button>
-                    <button disabled={resendIn > 0 || busy} onClick={sendOtp} style={{ background: "none", border: "none", color: resendIn > 0 ? "var(--muted)" : "var(--accent)", fontWeight: 700, cursor: resendIn > 0 ? "default" : "pointer" }}>
-                      {resendIn > 0 ? `Resend in ${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, "0")}` : "Resend OTP"}
-                    </button>
-                  </div>
-                </>
-              )}
+          <h1 style={{ color: "#fff", fontSize: 26, fontWeight: 800, textAlign: "center", margin: "0 0 4px", letterSpacing: .2 }}>
+            {step === 1 ? "Welcome Back!" : "Verify OTP"}
+          </h1>
+          <p style={{ textAlign: "center", color: "rgba(255,255,255,.82)", fontSize: 13, margin: "0 0 22px", lineHeight: 1.5 }}>
+            {step === 1 ? "Sign in to continue to Eurobond CRM" : `Enter the OTP sent to ${maskedEmail || "your email"}`}
+          </p>
+
+          {kicked && step === 1 && (
+            <div style={{ background: "rgba(255,255,255,.16)", color: "#fff", borderRadius: 14, padding: "11px 14px", fontSize: 12.5, marginBottom: 14, fontWeight: 600, border: "1px solid rgba(255,255,255,.28)" }}>
+              You were signed out because this account was opened on another phone. One login works on one phone at a time.
             </div>
-          </div>
+          )}
+
+          {step === 1 ? (
+            <>
+              <input
+                placeholder="Mobile number or employee code"
+                value={mobile}
+                onChange={(e) => { setMobile(e.target.value); setErr(""); }}
+                onKeyDown={(e) => e.key === "Enter" && sendOtp()}
+                style={pill}
+              />
+              {err && <div style={{ color: "#fff", background: "rgba(214,69,69,.35)", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, margin: "-4px 0 12px" }}>{err}</div>}
+              <button style={{ ...coralBtn, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={sendOtp}>
+                {busy ? "Sending OTP…" : "Send OTP"}
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6-digit OTP"
+                value={otp}
+                onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "")); setErr(""); }}
+                onKeyDown={(e) => e.key === "Enter" && verify()}
+                style={{ ...pill, fontSize: 20, letterSpacing: 7, textAlign: "center", fontWeight: 800 }}
+              />
+              {err && <div style={{ color: "#fff", background: "rgba(214,69,69,.35)", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, margin: "-4px 0 12px" }}>{err}</div>}
+              <button style={{ ...coralBtn, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={verify}>
+                {busy ? "Verifying…" : "Verify & Login"}
+              </button>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, fontSize: 12.5 }}>
+                <button onClick={() => { setStep(1); setOtp(""); setErr(""); }} style={{ background: "none", border: "none", color: "#fff", fontWeight: 700, cursor: "pointer" }}>← Change number</button>
+                <button disabled={resendIn > 0 || busy} onClick={sendOtp} style={{ background: "none", border: "none", color: resendIn > 0 ? "rgba(255,255,255,.55)" : "#ffd36e", fontWeight: 800, cursor: resendIn > 0 ? "default" : "pointer" }}>
+                  {resendIn > 0 ? `Resend in ${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, "0")}` : "Resend OTP"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -4920,6 +4920,8 @@ function FieldTeamTracking() {
   }, [pts, keepIdx]);
   const mapRef = useRef(null);
   const mapObj = useRef(null);
+  const teamLayerRef = useRef(null);
+  const teamFitRef = useRef(false);
   const today = new Date().toISOString().slice(0, 10);
 
   const isHodFull = /^hod /i.test(CU().role || "");
@@ -4987,6 +4989,58 @@ function FieldTeamTracking() {
   }, [pts, keepIdx]);
   const totalKm = pts.length ? trackDistanceKm(pts) : 0;
 
+  /* ---- Map for the open member: created when the timeline opens, destroyed on
+     close. Map sits ABOVE the timeline list so the route is seen first, then the
+     stop-by-stop timeline below it. ---- */
+  useEffect(() => {
+    if (!sel || !mapRef.current) return;
+    teamFitRef.current = false;
+    const m = L.map(mapRef.current, {
+      attributionControl: true, preferCanvas: true, markerZoomAnimation: false,
+      zoomSnap: 0.5, wheelPxPerZoomLevel: 120,
+    }).setView([19.076, 72.8777], 12);
+    m.attributionControl.setPrefix("Gonti");
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© GK", maxZoom: 19, keepBuffer: 4, updateWhenIdle: true, updateWhenZooming: false,
+    }).addTo(m);
+    mapObj.current = m;
+    teamLayerRef.current = L.layerGroup().addTo(m);
+    setTimeout(() => m.invalidateSize(), 80);
+    return () => { m.remove(); mapObj.current = null; teamLayerRef.current = null; };
+  }, [sel && sel.id]);
+
+  /* draw / refresh the route when points arrive (every ~30s poll); keep the
+     user's zoom after the first fit so a poll doesn't jump the map */
+  useEffect(() => {
+    const m = mapObj.current, lg = teamLayerRef.current;
+    if (!m || !lg) return;
+    lg.clearLayers();
+    const gp = pts.filter((p) => p.accuracy == null || p.accuracy <= 60).map((p) => [p.lat, p.lng]);
+    if (!gp.length) return;
+    const svgPin = (color) => `<div class="pin"><svg width="30" height="38" viewBox="0 0 24 32"><path d="M12 0C5.4 0 0 5.4 0 12c0 8.4 12 20 12 20s12-11.6 12-20C24 5.4 18.6 0 12 0z" fill="${color}"/><circle cx="12" cy="12" r="5" fill="#fff"/></svg></div>`;
+    if (gp.length > 1) L.polyline(gp, { color: "#8854d0", weight: 5, opacity: 0.9 }).addTo(lg);
+    /* purple travel dots on the same five-minute thinning the timeline uses */
+    keepIdx.forEach((i) => {
+      if (i === 0 || i === pts.length - 1) return;
+      const p = pts[i]; if (!p) return;
+      L.circleMarker([p.lat, p.lng], { radius: 5, color: "#fff", weight: 2, fillColor: "#7b2d8b", fillOpacity: 1 })
+        .bindPopup(`Point ${i + 1}${p.recorded_at ? " · " + String(p.recorded_at).slice(11, 16) : ""}`).addTo(lg);
+    });
+    L.marker(gp[0], { icon: L.divIcon({ className: "", html: svgPin("#20bf6b"), iconSize: [34, 42], iconAnchor: [17, 42] }) }).bindPopup("Start").addTo(lg);
+    const last = gp[gp.length - 1];
+    const live = sel && sel.app_status === "Live";
+    L.marker(last, {
+      icon: live
+        ? L.divIcon({ className: "", html: '<div class="gmaps-bluedot"></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+        : L.divIcon({ className: "", html: svgPin("#eb3b5a"), iconSize: [34, 42], iconAnchor: [17, 42] }),
+    }).bindPopup(live ? "Live location" : "End").addTo(lg);
+    if (!teamFitRef.current) {
+      if (gp.length > 1) m.fitBounds(gp, { padding: [40, 40], maxZoom: 17 });
+      else m.setView(gp[0], 16);
+      teamFitRef.current = true;
+    }
+  }, [pts, keepIdx, sel && sel.id]);
+
   const statusColor = (s) => s === "Live" ? "#12a150" : (s === "GPS Off" || s === "App Closed") ? "#e08600" : "#8894a8";
   const gpsLabel = (s) => s === "Live" ? "GPS On" : s === "Completed" ? "Completed" : "GPS Off";
 
@@ -4998,6 +5052,8 @@ function FieldTeamTracking() {
           <h2>{sel.name}</h2>
         </div>
         <div style={{ padding: "0 0 calc(110px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))" }}>
+          {/* map first — the route on a map, then the timeline list below it */}
+          <div className="map-box" ref={mapRef} style={{ marginTop: 6 }} />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px" }}>
             <div>
               <div style={{ fontWeight: 800 }}>{sel.name}</div>

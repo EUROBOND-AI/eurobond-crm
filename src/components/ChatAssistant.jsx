@@ -999,18 +999,25 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
             </div>
 
             <div style={foot}>
-              <button style={iconBtn(listening)} title="Speak" onClick={toggleMic}>{listening ? Icon.stop("#fff") : Icon.mic("#44506a")}</button>
+              {/* voice-reply on/off */}
               <button style={iconBtn(voiceOut)} title={voiceOut ? "Voice replies: ON" : "Voice replies: OFF"} onClick={() => { setVoiceOut((v) => !v); stopSpeaking(); }}>{Icon.speaker(voiceOut ? "#fff" : "#44506a")}</button>
               {listening ? (
-                <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, padding: "0 12px", color: accent, fontWeight: 700, fontSize: 13 }}>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", color: accent, fontWeight: 700, fontSize: 13 }}>
                   <Waveform color={accent} /> Listening…
                 </div>
               ) : (
-                <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }}
-                  placeholder="Type a message…" disabled={busy}
-                  style={{ flex: 1, border: "1px solid #d9deea", borderRadius: 20, padding: "9px 14px", fontSize: 14, outline: "none" }} />
+                <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && input.trim()) send(); }}
+                  placeholder="Ask Chitra anything…" disabled={busy}
+                  style={{ flex: 1, border: "none", background: "#eef1f8", borderRadius: 999, padding: "11px 16px", fontSize: 14, outline: "none" }} />
               )}
-              <button style={{ ...iconBtn(true), background: accent }} title="Send" disabled={busy || !input.trim()} onClick={() => send()}>{Icon.send("#fff")}</button>
+              {/* ONE action button — Speak when empty, Send when typing, Stop while listening */}
+              {listening ? (
+                <button style={{ display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 999, padding: "10px 15px", background: "#e8422e", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer", flex: "0 0 auto" }} title="Stop" onClick={toggleMic}>{Icon.stop("#fff")} Stop</button>
+              ) : input.trim() ? (
+                <button style={{ width: 44, height: 44, borderRadius: "50%", border: "none", background: accent, color: "#fff", display: "grid", placeItems: "center", cursor: "pointer", flex: "0 0 auto" }} title="Send" disabled={busy} onClick={() => send()}>{Icon.send("#fff")}</button>
+              ) : (
+                <button style={{ display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 999, padding: "10px 15px", background: accent, color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer", flex: "0 0 auto" }} title="Speak" onClick={toggleMic}>{Icon.mic("#fff")} Speak</button>
+              )}
             </div>
           </div>
         </>

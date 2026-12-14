@@ -35,6 +35,11 @@ export default function AreasPage() {
     return theirs.includes(low(sel)) && isSales;
   }).map((u) => u.name));
 
+  /* EMP ID ↔ name maps — area→sales-person auto-assign can be imported/exported
+     by employee code, with the name resolved from the code. */
+  const nameByCode = {}, codeByName = {};
+  users.forEach((u) => { if (u.code) { nameByCode[low(u.code)] = u.name; codeByName[low(u.name)] = u.code; } });
+
   /* #1 — a selection is staged locally (keyed by area name; "" = state default);
      nothing is written until "Save Assignments" is pressed. */
   const [pending, setPending] = useState({});
@@ -101,15 +106,19 @@ export default function AreasPage() {
       /* the sheet also carries the A/B/C tier — it used to be ignored, so every
          imported area ended up as A */
       const tierIdx = header.findIndex((h) => h.includes("tier"));
+      /* optional EMP ID column → area auto-assign person (name resolved from code) */
+      const empIdx = header.findIndex((h) => h.includes("emp") || h === "code");
       if (stateIdx < 0 || areaIdx < 0) { alert("CSV needs 'State' and 'Area/City' columns."); setBusy(false); return; }
       const rows = [];
+      const assignRows = [];
       for (let i = 1; i < lines.length; i++) {
         const cols = lines[i].match(/(".*?"|[^,]+)/g) || [];
         const st = (cols[stateIdx] || "").trim().replace(/^"|"$/g, "");
         const ar = (cols[areaIdx] || "").trim().replace(/^"|"$/g, "");
         let tr = tierIdx >= 0 ? (cols[tierIdx] || "").trim().replace(/^"|"$/g, "").toUpperCase() : "A";
         if (!["A", "B", "C"].includes(tr)) tr = "A";
-        if (st && ar) rows.push([st, ar, tr]);
+        const emp = empIdx >= 0 ? (cols[empIdx] || "").trim().replace(/^"|"$/g, "") : "";
+        if (st && ar) { rows.push([st, ar, tr]); if (emp) assignRows.push({ state: st, area: ar, code: emp }); }
       }
       if (rows.length === 0) { alert("No valid rows found."); setBusy(false); return; }
       /* batch import (500 at a time) */
@@ -119,9 +128,26 @@ export default function AreasPage() {
         const r = await api.areaImport(batch);
         done += r.imported || 0;
       }
-      alert(`Imported ${done} areas.`);
+      /* apply EMP-ID based assignments: resolve code → name, then create/update
+         the areaAssign record for that state+area (name auto-reflects) */
+      let assigned = 0; const badCodes = [];
+      if (assignRows.length) {
+        const fresh = await api.list("areaAssign", false).then((d) => (d.records || []).map((r) => ({ _id: r.id, ...r.data }))).catch(() => []);
+        for (const a of assignRows) {
+          const person = nameByCode[low(a.code)];
+          if (!person) { if (!badCodes.includes(a.code)) badCodes.push(a.code); continue; }
+          const ex = fresh.find((x) => low(x.state) === low(a.state) && low(x.area || "") === low(a.area));
+          try {
+            if (ex?._id) { await api.update("areaAssign", ex._id, { state: a.state, area: a.area, person }); }
+            else { const nr = await api.create("areaAssign", { state: a.state, area: a.area, person }); fresh.push({ _id: nr?.id, state: a.state, area: a.area, person }); }
+            assigned++;
+          } catch {}
+        }
+        await loadAssigns();
+      }
+      alert(`Imported ${done} areas.` + (assignRows.length ? `\nAssigned ${assigned} to sales persons.` : "") + (badCodes.length ? `\nUnknown EMP IDs (skipped): ${badCodes.join(", ")}` : ""));
       loadStates();
-      if (sel) api.areasByState(sel).then((d) => setAreas(d.areas || []));
+      if (sel) api.areasByState(sel).then((d) => setAreas(d.areaRows || (d.areas || []).map((n) => ({ name: n, tier: "A" }))));
     } catch (e) { alert("Import failed: " + e.message); }
     setBusy(false);
   };
@@ -132,10 +158,10 @@ export default function AreasPage() {
         <>
           <button className="btn btn-ghost" onClick={() => {
             const csv = [
-              ["State", "Area / City", "Tier (A/B/C)"],
-              ["Andhra Pradesh", "Visakhapatnam", "A"],
-              ["Andhra Pradesh", "Amalapuram", "B"],
-              ["Telangana", "Hyderabad", "A"],
+              ["State", "Area / City", "Tier (A/B/C)", "EMP ID"],
+              ["Andhra Pradesh", "Visakhapatnam", "A", "EMP8001"],
+              ["Andhra Pradesh", "Amalapuram", "B", "EMP8002"],
+              ["Telangana", "Hyderabad", "A", "EMP8003"],
             ].map((r) => r.map((x) => `"${x}"`).join(",")).join("\n");
             const a = document.createElement("a");
             a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -158,8 +184,15 @@ export default function AreasPage() {
               ));
               const rows = parts.flat().filter((r) => r.name);
               if (!rows.length) { alert("No areas to export."); return; }
-              const csv = [["State", "Area / City", "Tier (A/B/C)"]]
-                .concat(rows.map((r) => [r.state || "", r.name || "", r.tier || ""]))
+              /* include the area's assigned sales person — EMP ID + name — so the
+                 same file can be edited and re-imported to change assignments */
+              const csv = [["State", "Area / City", "Tier (A/B/C)", "EMP ID", "Sales Person"]]
+                .concat(rows.map((r) => {
+                  const a = assigns.find((x) => low(x.state) === low(r.state) && low(x.area || "") === low(r.name));
+                  const person = a ? a.person : "";
+                  const code = person ? (codeByName[low(person)] || "") : "";
+                  return [r.state || "", r.name || "", r.tier || "", code, person];
+                }))
                 .map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n");
               const a = document.createElement("a");
               a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -259,21 +292,37 @@ export default function AreasPage() {
         )}
       </div>
 
-      {addOpen && <AddAreaModal states={states} onClose={() => setAddOpen(false)} onSaved={(st) => { setAddOpen(false); loadStates(); if (st === sel) api.areasByState(sel).then((d) => setAreas(d.areaRows || (d.areas || []).map((n) => ({ name: n, tier: "A" })))); }} />}
+      {addOpen && <AddAreaModal states={states} users={users} onClose={() => setAddOpen(false)} onSaved={(st) => { setAddOpen(false); loadStates(); loadAssigns(); if (st === sel) api.areasByState(sel).then((d) => setAreas(d.areaRows || (d.areas || []).map((n) => ({ name: n, tier: "A" })))); }} />}
     </div>
   );
 }
 
-function AddAreaModal({ states, onClose, onSaved }) {
+function AddAreaModal({ states, users = [], onClose, onSaved }) {
   const [state, setState] = useState("");
   const [name, setName] = useState("");
   const [tier, setTier] = useState("A");
+  const [emp, setEmp] = useState("");
   const [busy, setBusy] = useState(false);
+  const low = (x) => String(x || "").trim().toLowerCase();
+  /* EMP ID → name reflect */
+  const person = emp.trim() ? (users.find((u) => low(u.code) === low(emp))?.name || "") : "";
   const save = async () => {
     if (!state.trim() || !name.trim()) return;
     setBusy(true);
-    try { await api.areaAdd(state.trim(), name.trim(), tier); onSaved(state.trim()); }
-    catch (e) { alert(e.message); setBusy(false); }
+    try {
+      await api.areaAdd(state.trim(), name.trim(), tier);
+      /* if an EMP ID was given and resolves to a person, auto-assign this area */
+      if (emp.trim() && person) {
+        try {
+          const ex = await api.list("areaAssign", false)
+            .then((d) => (d.records || []).map((r) => ({ _id: r.id, ...r.data }))
+              .find((x) => low(x.state) === low(state) && low(x.area || "") === low(name))).catch(() => null);
+          if (ex?._id) await api.update("areaAssign", ex._id, { state: state.trim(), area: name.trim(), person });
+          else await api.create("areaAssign", { state: state.trim(), area: name.trim(), person });
+        } catch {}
+      }
+      onSaved(state.trim());
+    } catch (e) { alert(e.message); setBusy(false); }
   };
   return (
     <div className="modal-mask" onClick={onClose}>
@@ -297,6 +346,13 @@ function AddAreaModal({ states, onClose, onSaved }) {
           <option value="B">B — Tier 2</option>
           <option value="C">C — Tier 3</option>
         </select>
+        {/* EMP ID → name reflect; auto-assigns enquiries of this area to that person */}
+        <label style={{ fontSize: 12.5, fontWeight: 700 }}>Assign Sales Person — EMP ID (optional)</label>
+        <input value={emp} onChange={(e) => setEmp(e.target.value)} placeholder="e.g. EMP8001"
+          style={{ width: "100%", padding: "10px", borderRadius: 10, border: "1px solid var(--line)", margin: "6px 0 4px" }} />
+        <div style={{ fontSize: 11.5, minHeight: 16, margin: "0 0 16px", fontWeight: 700, color: emp.trim() ? (person ? "#1f7a44" : "#ef4444") : "var(--muted)" }}>
+          {emp.trim() ? (person ? `👤 ${person}` : "No user with this EMP ID") : "Enter an EMP ID to auto-assign this area's enquiries"}
+        </div>
         <button className="btn btn-primary" style={{ width: "100%" }} disabled={!state.trim() || !name.trim() || busy} onClick={save}>
           {busy ? "Saving…" : "Add Area"}
         </button>

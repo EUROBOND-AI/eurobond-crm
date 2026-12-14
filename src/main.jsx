@@ -25,6 +25,41 @@ import "./styles.css";
   };
 })();
 
+/* ---- App version check ----
+   The admin keeps an "app_version" value in API Keys & Settings. Each time a new
+   build is deployed (web) or a new APK is published, the admin bumps that value.
+   On launch every running client reads it; if it changed since the client last
+   saw it, the client wipes its caches + service worker and reloads once, so the
+   NEW code runs without anyone having to clear data / reinstall by hand. */
+(function versionCheck() {
+  try {
+    const API = (window.__EB_API_BASE__ || "https://salesforce.eurobond.co.in/crm-api");
+    const KEY = "eb_app_ver";
+    fetch(API + "/settings.php?action=version", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(async (d) => {
+        const serverVer = String((d && d.app_version) || "").trim();
+        if (!serverVer) return;
+        const stored = localStorage.getItem(KEY);
+        if (stored && stored !== serverVer && !sessionStorage.getItem("eb_ver_reloaded")) {
+          sessionStorage.setItem("eb_ver_reloaded", "1");
+          localStorage.setItem(KEY, serverVer);        // write before reload so no loop
+          try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch {}
+          try {
+            if (navigator.serviceWorker) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map((r) => r.unregister()));
+            }
+          } catch {}
+          window.location.reload();
+          return;
+        }
+        localStorage.setItem(KEY, serverVer);
+      })
+      .catch(() => {});
+  } catch {}
+})();
+
 /* Global error boundary — shows a friendly message instead of a white screen */
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
