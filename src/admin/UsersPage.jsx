@@ -306,12 +306,26 @@ export default function UsersPage() {
                   <td>{u.city || "—"}</td>
                   <td>{u.manager || "—"}</td>
                   <td>{u.doj ? String(u.doj).slice(0, 10) : "—"}</td>
-                  {/* #7 — which app build this person is on (red if behind the min) */}
+                  {/* #7 — which app build this person is on.
+                      GREEN = on the latest version · AMBER = behind the latest ·
+                      RED = below the minimum (forced update). So when a new
+                      version is released, phones still on the old one turn colour. */}
                   <td style={{ whiteSpace: "nowrap" }}>
                     {u.app_version
-                      ? <span style={{ fontWeight: 700, color: (minCode && Number(u.app_version_code) && Number(u.app_version_code) < minCode) ? "#c0392b" : "#1f7a44" }}>
-                          v{u.app_version}{u.app_version_code ? ` (${u.app_version_code})` : ""}
-                        </span>
+                      ? (() => {
+                          const vc = Number(u.app_version_code) || 0;
+                          const latestName = String(appCfg.latestVersion || "").trim();
+                          const isLatest = latestName ? String(u.app_version).trim() === latestName : true;
+                          const belowMin = !!(minCode && vc && vc < minCode);
+                          const color = belowMin ? "#c0392b" : isLatest ? "#1f7a44" : "#e08600";
+                          const tag = belowMin ? " · update required" : (!isLatest ? " · behind" : (latestName ? " · latest" : ""));
+                          return (
+                            <span style={{ fontWeight: 700, color }}>
+                              v{u.app_version}{u.app_version_code ? ` (${u.app_version_code})` : ""}
+                              <span style={{ fontWeight: 600, fontSize: 10.5 }}>{tag}</span>
+                            </span>
+                          );
+                        })()
                       : <span style={{ color: "var(--muted)" }}>—</span>}
                   </td>
                   <td>

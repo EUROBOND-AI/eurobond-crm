@@ -826,31 +826,18 @@ function FieldLogin({ onLogin }) {
 
       <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "28px 26px", overflowY: "auto" }}>
         <div style={{ width: "100%", maxWidth: 360 }}>
-          {/* illustrated header — logo badge + a friendly announcement graphic */}
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 18 }}>
-            <div style={{ background: "#fff", borderRadius: 22, padding: "13px 24px", boxShadow: "0 18px 40px rgba(8,24,90,.34)" }}>
-              <img src={logoImg} alt="Eurobond" style={{ height: 42, display: "block" }} />
+          {/* logo badge */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 22 }}>
+            <div style={{ background: "#fff", borderRadius: 22, padding: "14px 26px", boxShadow: "0 18px 40px rgba(8,24,90,.34)" }}>
+              <img src={logoImg} alt="Eurobond" style={{ height: 46, display: "block" }} />
             </div>
-            <svg width="150" height="92" viewBox="0 0 150 92" style={{ marginTop: 10 }}>
-              {/* megaphone + sound waves + sparkles — welcoming "announcement" vibe */}
-              <circle cx="36" cy="54" r="30" fill="rgba(255,255,255,.12)" />
-              <path d="M26 48 L50 40 L50 68 L26 60 Z" fill="#ffd36e" />
-              <path d="M50 40 L62 34 L62 74 L50 68 Z" fill="#ff7a66" />
-              <rect x="22" y="48" width="6" height="12" rx="2" fill="#ffd36e" />
-              <path d="M70 46 q8 8 0 16" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".85" />
-              <path d="M78 40 q14 14 0 28" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".55" />
-              <g fill="#ffd36e">
-                <path d="M104 20 l2.4 5 5 2.4 -5 2.4 -2.4 5 -2.4 -5 -5 -2.4 5 -2.4 Z" />
-                <path d="M126 46 l1.8 3.6 3.6 1.8 -3.6 1.8 -1.8 3.6 -1.8 -3.6 -3.6 -1.8 3.6 -1.8 Z" />
-              </g>
-            </svg>
           </div>
 
           <h1 style={{ color: "#fff", fontSize: 26, fontWeight: 800, textAlign: "center", margin: "0 0 4px", letterSpacing: .2 }}>
-            {step === 1 ? "Welcome Back!" : "Verify OTP"}
+            {step === 1 ? "Hey there 👋" : "Verify OTP"}
           </h1>
           <p style={{ textAlign: "center", color: "rgba(255,255,255,.82)", fontSize: 13, margin: "0 0 22px", lineHeight: 1.5 }}>
-            {step === 1 ? "Sign in to continue to Eurobond CRM" : `Enter the OTP sent to ${maskedEmail || "your email"}`}
+            {step === 1 ? "Sign in to your Eurobond CRM account" : `Enter the OTP sent to ${maskedEmail || "your email"}`}
           </p>
 
           {kicked && step === 1 && (
@@ -5104,7 +5091,14 @@ function FieldTeamTracking() {
                     <span style={{ fontSize: 10.5, fontWeight: 800, color: "var(--muted)" }}>{label}</span>
                     <span style={{ fontSize: 10, color: "var(--muted)" }}>🔋 {p.battery != null ? p.battery + "%" : "NA"} {p.online === 1 || p.online === true ? "🟢" : ""}</span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--ink)", marginTop: 2, fontWeight: 500 }}>{p.address || hodAddr[`${Number(p.lat).toFixed(4)},${Number(p.lng).toFixed(4)}`] || ebCachedPlace(p.lat, p.lng) || "Finding address…"}</div>
+                  {(() => {
+                    /* show the full address once captured; until then a skeleton
+                       shimmer (never the "Finding address…" text) */
+                    const addr = p.address || hodAddr[`${Number(p.lat).toFixed(4)},${Number(p.lng).toFixed(4)}`] || ebCachedPlace(p.lat, p.lng) || "";
+                    return addr
+                      ? <div style={{ fontSize: 11.5, color: "var(--ink)", marginTop: 2, fontWeight: 500 }}>{addr}</div>
+                      : <div style={{ marginTop: 5, height: 11, width: "82%", borderRadius: 6, background: "#e8ecf5", animation: "pulse 1.2s ease-in-out infinite" }} />;
+                  })()}
                   <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 1, display: "flex", justifyContent: "space-between" }}>
                     <span>{p.recorded_at ? String(p.recorded_at).slice(11, 16) : ""}</span>
                     {/* how far they had come by this stop */}
@@ -9935,7 +9929,7 @@ export default function FieldApp() {
     window.addEventListener("focus", loadLists);
     /* Capacitor native: fires when app returns to foreground */
     /* pick up any change an admin made to this profile since sign-in */
-    api.me().then((usr) => { if (usr && (usr.name || usr.mobile)) auth.user = { ...auth.user, ...usr }; }).catch(() => {});
+    api.me().then((usr) => { if (usr && (usr.name || usr.mobile)) auth.user = { ...auth.user, ...usr }; }).catch(() => { if (!auth.isLoggedIn) setAuthed(false); });
     /* #7 — tell the server which app build this phone is on; #8 — if it is below
        the minimum the admin set, show the forced-update screen. */
     try {
@@ -9962,7 +9956,7 @@ export default function FieldApp() {
             loadLists();
             try { clearApiCache(); } catch {}
             try { window.dispatchEvent(new Event("eb-app-resumed")); } catch {}
-            api.me().then((usr) => { if (usr && (usr.name || usr.mobile)) auth.user = { ...auth.user, ...usr }; }).catch(() => {});
+            api.me().then((usr) => { if (usr && (usr.name || usr.mobile)) auth.user = { ...auth.user, ...usr }; }).catch(() => { if (!auth.isLoggedIn) setAuthed(false); });
             /* WATCHDOG: attendance should be running but the tracker died (e.g. user swiped
                the notification / OS killed the service) → restart it so GPS resumes. */
             if (localStorage.getItem("eb_att_on") === "1" && !isTrackerActive()) {
