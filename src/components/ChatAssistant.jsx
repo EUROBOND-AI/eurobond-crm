@@ -326,7 +326,8 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
     const h = (e) => {
       setOpen(true); setShowHist(false); setShowInfo(false); stopSpeaking();
       const rpt = e && e.detail && e.detail.report;
-      if (rpt) { setActiveId(Date.now()); setPending(null); setMsgs([{ role: "model", text: String(rpt) }]); }
+      const rhtml = e && e.detail && e.detail.reportHtml;
+      if (rpt || rhtml) { setActiveId(Date.now()); setPending(null); setMsgs([{ role: "model", text: String(rpt || ""), html: rhtml || "" }]); }
     };
     window.addEventListener("eb-open-chitra", h);
     return () => window.removeEventListener("eb-open-chitra", h);
@@ -915,7 +916,9 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
                   ? <div key={i} style={note}>{m.text}</div>
                   : (
                     <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "100%" }}>
-                      <div style={m.role === "user" ? bubbleU : bubbleM}>{m.role === "model" ? withLinks(mdClean(m.text)) : m.text}</div>
+                      {m.html
+                        ? <div style={{ alignSelf: "flex-start", background: "#fff", border: "1px solid #e6e9f2", borderRadius: 14, padding: 14, maxWidth: "94%", boxShadow: "0 2px 12px rgba(20,25,60,.10)" }} dangerouslySetInnerHTML={{ __html: m.html }} />
+                        : <div style={m.role === "user" ? bubbleU : bubbleM}>{m.role === "model" ? withLinks(mdClean(m.text)) : m.text}</div>}
                       {m.role === "model" ? (
                         <div style={msgActBar}>
                           <button style={actBtn} title="Copy" onClick={() => copyMsg(m.text, i)}>{copiedI === i ? "✓" : "⧉"}</button>

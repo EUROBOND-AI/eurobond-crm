@@ -814,15 +814,38 @@ function FieldLogin({ onLogin }) {
 
   return (
     <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(165deg,#2740cf 0%,#3353e0 55%,#4a6bff 100%)", overflow: "hidden" }}>
-      {/* coral organic blobs — top-left & bottom-right, like the reference */}
-      <svg viewBox="0 0 200 200" style={{ position: "absolute", top: -70, left: -60, width: 260, height: 260, zIndex: 0, opacity: .95 }}>
-        <path fill="#ff6f61" d="M44,-61C57,-52,67,-39,71,-24C75,-9,73,8,66,22C59,36,47,47,33,55C18,62,0,66,-18,63C-36,60,-55,50,-65,34C-75,18,-77,-4,-70,-22C-63,-40,-48,-54,-32,-62C-15,-70,3,-72,20,-71C37,-70,31,-70,44,-61Z" transform="translate(100 100)" />
+      {/* orange 3D organic blobs — one top-left, one bottom-right (like the photo).
+          radial gradient = rounded 3D body, drop-shadow = lift, white ellipse = gloss */}
+      <svg viewBox="0 0 200 200" style={{ position: "absolute", top: -78, left: -66, width: 285, height: 285, zIndex: 0 }}>
+        <defs>
+          <radialGradient id="ebBlobA" cx="35%" cy="28%" r="78%">
+            <stop offset="0%" stopColor="#ffc0a3" />
+            <stop offset="52%" stopColor="#ff7f5c" />
+            <stop offset="100%" stopColor="#ef4e2b" />
+          </radialGradient>
+          <filter id="ebBlobShA" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="12" stdDeviation="13" floodColor="#1a1f55" floodOpacity="0.28" />
+          </filter>
+        </defs>
+        <path filter="url(#ebBlobShA)" fill="url(#ebBlobA)" d="M44,-61C57,-52,67,-39,71,-24C75,-9,73,8,66,22C59,36,47,47,33,55C18,62,0,66,-18,63C-36,60,-55,50,-65,34C-75,18,-77,-4,-70,-22C-63,-40,-48,-54,-32,-62C-15,-70,3,-72,20,-71C37,-70,31,-70,44,-61Z" transform="translate(100 100)" />
+        <ellipse cx="74" cy="66" rx="30" ry="17" fill="#fff" opacity="0.22" transform="rotate(-24 74 66)" />
       </svg>
-      <svg viewBox="0 0 200 200" style={{ position: "absolute", bottom: -80, right: -70, width: 300, height: 300, zIndex: 0, opacity: .9 }}>
-        <path fill="#ff7a66" d="M41,-58C53,-50,62,-37,67,-23C72,-8,73,9,67,24C61,38,48,49,33,57C17,65,-1,69,-19,65C-37,61,-55,49,-64,33C-73,16,-73,-5,-66,-23C-59,-41,-45,-55,-29,-63C-13,-70,5,-70,41,-58Z" transform="translate(100 100)" />
+      <svg viewBox="0 0 200 200" style={{ position: "absolute", bottom: -88, right: -76, width: 320, height: 320, zIndex: 0 }}>
+        <defs>
+          <radialGradient id="ebBlobB" cx="36%" cy="30%" r="78%">
+            <stop offset="0%" stopColor="#ffb599" />
+            <stop offset="52%" stopColor="#ff7355" />
+            <stop offset="100%" stopColor="#e8471f" />
+          </radialGradient>
+          <filter id="ebBlobShB" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="12" stdDeviation="14" floodColor="#1a1f55" floodOpacity="0.26" />
+          </filter>
+        </defs>
+        <path filter="url(#ebBlobShB)" fill="url(#ebBlobB)" d="M41,-58C53,-50,62,-37,67,-23C72,-8,73,9,67,24C61,38,48,49,33,57C17,65,-1,69,-19,65C-37,61,-55,49,-64,33C-73,16,-73,-5,-66,-23C-59,-41,-45,-55,-29,-63C-13,-70,5,-70,41,-58Z" transform="translate(100 100)" />
+        <ellipse cx="72" cy="64" rx="34" ry="19" fill="#fff" opacity="0.20" transform="rotate(-24 72 64)" />
       </svg>
-      {/* soft light sheen */}
-      <div style={{ position: "absolute", top: "-18%", left: "-10%", width: "70%", height: "60%", background: "radial-gradient(ellipse at center, rgba(255,255,255,.22), rgba(255,255,255,0) 62%)", zIndex: 0 }} />
+      {/* soft light sheen on the blue */}
+      <div style={{ position: "absolute", top: "-18%", left: "-10%", width: "70%", height: "60%", background: "radial-gradient(ellipse at center, rgba(255,255,255,.18), rgba(255,255,255,0) 62%)", zIndex: 0 }} />
 
       <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "28px 26px", overflowY: "auto" }}>
         <div style={{ width: "100%", maxWidth: 360 }}>
@@ -6606,7 +6629,7 @@ function FieldNotifications() {
        (see `visible` below); "Clear" / "Clear all" still remove it at once. */
     /* a Chitra-prepared report (weekend report) opens the Chitra chat with the
        full report shown, instead of navigating to a screen */
-    if (n.openChitra && n.report) { window.dispatchEvent(new CustomEvent("eb-open-chitra", { detail: { report: n.report } })); return; }
+    if (n.openChitra && (n.report || n.reportHtml)) { window.dispatchEvent(new CustomEvent("eb-open-chitra", { detail: { report: n.report, reportHtml: n.reportHtml } })); return; }
     const raw = String(n.link || "");
 
     /* A message in a conversation opens that conversation — leave, project
