@@ -813,15 +813,15 @@ function FieldLogin({ onLogin }) {
   const coralBtn = { width: "100%", border: "none", borderRadius: 999, padding: "15px 14px", fontSize: 15.5, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg,#ff7d5a,#ff5f6d)", boxShadow: "0 14px 30px rgba(255,95,90,.42)", cursor: "pointer", letterSpacing: .3 };
 
   return (
-    <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(165deg,#2740cf 0%,#3353e0 55%,#4a6bff 100%)", overflow: "hidden" }}>
+    <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(165deg,#1f57c8 0%,#2463D8 55%,#3576ea 100%)", overflow: "hidden" }}>
       {/* orange 3D organic blobs — one top-left, one bottom-right (like the photo).
           radial gradient = rounded 3D body, drop-shadow = lift, white ellipse = gloss */}
       <svg viewBox="0 0 200 200" style={{ position: "absolute", top: -78, left: -66, width: 285, height: 285, zIndex: 0 }}>
         <defs>
           <radialGradient id="ebBlobA" cx="35%" cy="28%" r="78%">
-            <stop offset="0%" stopColor="#ffc0a3" />
-            <stop offset="52%" stopColor="#ff7f5c" />
-            <stop offset="100%" stopColor="#ef4e2b" />
+            <stop offset="0%" stopColor="#ff9c8f" />
+            <stop offset="55%" stopColor="#FF705E" />
+            <stop offset="100%" stopColor="#ec4b38" />
           </radialGradient>
           <filter id="ebBlobShA" x="-40%" y="-40%" width="180%" height="180%">
             <feDropShadow dx="0" dy="12" stdDeviation="13" floodColor="#1a1f55" floodOpacity="0.28" />
@@ -833,9 +833,9 @@ function FieldLogin({ onLogin }) {
       <svg viewBox="0 0 200 200" style={{ position: "absolute", bottom: -88, right: -76, width: 320, height: 320, zIndex: 0 }}>
         <defs>
           <radialGradient id="ebBlobB" cx="36%" cy="30%" r="78%">
-            <stop offset="0%" stopColor="#ffb599" />
-            <stop offset="52%" stopColor="#ff7355" />
-            <stop offset="100%" stopColor="#e8471f" />
+            <stop offset="0%" stopColor="#ff9280" />
+            <stop offset="55%" stopColor="#FF705E" />
+            <stop offset="100%" stopColor="#e5472f" />
           </radialGradient>
           <filter id="ebBlobShB" x="-40%" y="-40%" width="180%" height="180%">
             <feDropShadow dx="0" dy="12" stdDeviation="14" floodColor="#1a1f55" floodOpacity="0.26" />

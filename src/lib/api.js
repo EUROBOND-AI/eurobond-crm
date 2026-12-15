@@ -369,6 +369,8 @@ export const api = {
   /* AI assistant — the Gemini key stays on the server (gemini.php); we only
      send the conversation and get back a reply (+ an optional create proposal) */
   aiChat: (messages, chatId) => req("/gemini.php", { method: "POST", body: { messages, chatId: String(chatId || "") }, timeout: 60000 }),
+  /* the logged-in user's own last-week report as a visual HTML card (for Chitra) */
+  myWeek: () => req("/reports.php?action=my_week"),
   euvaDeleteChat: (chatId) => req("/gemini.php?action=delete_chat", { method: "POST", body: { chatId: String(chatId || "") } }),
   euvaMyChats: () => req("/gemini.php?action=my_chats"),
   /* which mailbox the server actually sends from — the screen used to name one

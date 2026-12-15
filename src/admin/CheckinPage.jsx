@@ -23,6 +23,10 @@ export default function CheckinPage() {
   /* #19b — names already unlocked for this date, so the button stays "Unlocked"
      even after the list re-renders or the page is reloaded */
   const [unlocked, setUnlocked] = useState(new Map());   // name(lc) -> who unlocked
+  const [unlockCount, setUnlockCount] = useState(new Map()); // name(lc) -> unlocks this month
+  /* the owner (Karthi G) can unlock without limit; every other admin is capped
+     at 2 unlocks per person per month, so daily unlocking can't become a habit */
+  const isOwner = auth.user?.owner === true || /^karthi\s*g$/i.test(String(auth.user?.name || ""));
 
   const loadData = () => {
     setLoaded(true);
@@ -41,6 +45,14 @@ export default function CheckinPage() {
           .filter((x) => String(x.date || "").slice(0, 10) === date)
           .forEach((x) => umap.set(String(x.name || "").trim().toLowerCase(), String(x.by || x.createdBy || x.unlockedBy || "").trim()));
         setUnlocked(umap);
+        /* monthly unlock count per person (same calendar month as the selected
+           date) — used to cap non-owner admins at 2 per person per month */
+        const ym = String(date).slice(0, 7);
+        const cnt = new Map();
+        (un.records || []).map((r) => r.data)
+          .filter((x) => String(x.date || "").slice(0, 7) === ym)
+          .forEach((x) => { const k = String(x.name || "").trim().toLowerCase(); cnt.set(k, (cnt.get(k) || 0) + 1); });
+        setUnlockCount(cnt);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -194,13 +206,19 @@ export default function CheckinPage() {
                     return (
                       <button
                         onClick={async (e) => {
+                          /* monthly cap: 2 per person, owner exempt */
+                          if (!isOwner && (unlockCount.get(nlc) || 0) >= 2) {
+                            alert(`${r.name} has already been unlocked 2 times this month.\nThe limit is 2 per person per month — only the owner can unlock beyond that.`);
+                            return;
+                          }
                           const btn = e.currentTarget; btn.disabled = true; btn.textContent = "…";
                           try {
                             await api.attUnlock(r.name, date);
                             setUnlocked((m) => new Map(m).set(nlc, auth.user?.name || "Admin"));
+                            setUnlockCount((m) => new Map(m).set(nlc, (m.get(nlc) || 0) + 1));
                           } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = "Unlock"; }
                         }}
-                        title="Let this person mark attendance after the cut-off"
+                        title={isOwner ? "Owner — unlimited unlocks" : `Unlock (${unlockCount.get(nlc) || 0}/2 used this month)`}
                         style={{ border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11, padding: "5px 10px", borderRadius: 8, background: "#e8f0ff", color: "#2563eb", flexShrink: 0 }}>
                         Unlock
                       </button>

@@ -657,6 +657,19 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
     setInput("");
     setPending(null);
     setBusy(true);
+    /* "my weekly / last week report" → show the real visual report CARD (which
+       can be saved as an image), not an AI-typed text/ASCII table */
+    if (/\b(week(ly)?\s*report|last\s*week.*report|report.*last\s*week|my\s*report|weekly\s*summary|report\s*(photo|image|card))\b/i.test(t)) {
+      try {
+        const d = await api.myWeek();
+        if (d && d.html) setMsgs((m) => [...m, { role: "model", text: "Here's your last week report 👇", html: d.html }]);
+        else setMsgs((m) => [...m, { role: "model", text: "I couldn't build your weekly report right now." }]);
+      } catch (e) {
+        setMsgs((m) => [...m, { role: "model", text: "Couldn't load your report. " + (e.message || "") }]);
+      }
+      setBusy(false);
+      return;
+    }
     try {
       const d = await api.aiChat(history.map((m) => ({ role: m.role, text: m.text })), activeId, { agent, surface });
       const reply = (d && d.reply) || "…";
@@ -845,6 +858,32 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
   const body = { flex: 1, overflowY: "auto", padding: 14, background: "#f6f8fd", display: "flex", flexDirection: "column", gap: 10 };
   /* per-message actions (copy / read aloud / reactions / regenerate / edit) */
   const copyMsg = (text, i) => { try { navigator.clipboard.writeText(text || ""); setCopiedI(i); setTimeout(() => setCopiedI((c) => (c === i ? null : c)), 1200); } catch {} };
+
+  /* render a report CARD to a real PNG (html2canvas) and share / download it —
+     this is the "real photo" of the weekly report */
+  const [savingI, setSavingI] = useState(null);
+  async function saveCardImage(i) {
+    const el = document.getElementById("eb-rpt-" + i);
+    if (!el) return;
+    setSavingI(i);
+    try {
+      const html2canvas = (await import("html2canvas")).default;
+      const canvas = await html2canvas(el, { backgroundColor: "#ffffff", scale: 2, useCORS: true });
+      await new Promise((resolve) => canvas.toBlob(async (blob) => {
+        if (blob) {
+          const file = new File([blob], "weekly-report.png", { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: "Weekly Report" }); resolve(); return; } catch {}
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = "weekly-report.png"; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+        resolve();
+      }, "image/png"));
+    } catch (e) { /* ignore */ }
+    setSavingI(null);
+  }
   const regen = (i) => { let j = i - 1; while (j >= 0 && msgs[j].role !== "user") j--; if (j >= 0 && !busy) send(msgs[j].text); };
   const actBtn = { background: "none", border: "none", cursor: "pointer", fontSize: 14, lineHeight: 1, padding: "2px 5px", borderRadius: 6, color: "#8a93a6" };
   const msgActBar = { display: "flex", gap: 2, marginTop: 3, padding: "0 2px" };
@@ -917,8 +956,14 @@ export default function ChatAssistant({ accent = "#1b3a8f", bottom = 18, surface
                   : (
                     <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "100%" }}>
                       {m.html
-                        ? <div style={{ alignSelf: "flex-start", background: "#fff", border: "1px solid #e6e9f2", borderRadius: 14, padding: 14, maxWidth: "94%", boxShadow: "0 2px 12px rgba(20,25,60,.10)" }} dangerouslySetInnerHTML={{ __html: m.html }} />
+                        ? <div id={`eb-rpt-${i}`} style={{ alignSelf: "flex-start", background: "#fff", border: "1px solid #e6e9f2", borderRadius: 14, padding: 14, maxWidth: "94%", boxShadow: "0 2px 12px rgba(20,25,60,.10)" }} dangerouslySetInnerHTML={{ __html: m.html }} />
                         : <div style={m.role === "user" ? bubbleU : bubbleM}>{m.role === "model" ? withLinks(mdClean(m.text)) : m.text}</div>}
+                      {m.html && (
+                        <button onClick={() => saveCardImage(i)} disabled={savingI === i}
+                          style={{ alignSelf: "flex-start", marginTop: 6, border: "none", borderRadius: 999, padding: "7px 14px", background: accent, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>
+                          {savingI === i ? "Saving…" : "📸 Save as image"}
+                        </button>
+                      )}
                       {m.role === "model" ? (
                         <div style={msgActBar}>
                           <button style={actBtn} title="Copy" onClick={() => copyMsg(m.text, i)}>{copiedI === i ? "✓" : "⧉"}</button>
