@@ -24,9 +24,11 @@ export default function CheckinPage() {
      even after the list re-renders or the page is reloaded */
   const [unlocked, setUnlocked] = useState(new Map());   // name(lc) -> who unlocked
   const [unlockCount, setUnlockCount] = useState(new Map()); // name(lc) -> unlocks this month
+  const [banner, setBanner] = useState("");                  // in-app message (no browser popups)
   /* the owner (Karthi G) can unlock without limit; every other admin is capped
      at 2 unlocks per person per month, so daily unlocking can't become a habit */
   const isOwner = auth.user?.owner === true || /^karthi\s*g$/i.test(String(auth.user?.name || ""));
+  useEffect(() => { if (banner) { const t = setTimeout(() => setBanner(""), 4000); return () => clearTimeout(t); } }, [banner]);
 
   const loadData = () => {
     setLoaded(true);
@@ -178,6 +180,9 @@ export default function CheckinPage() {
       </div>
 
       <div style={{ background: "#fff", borderRadius: 16, padding: 18, boxShadow: "var(--shadow-3d)" }}>
+        {banner && (
+          <div style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 10, padding: "9px 12px", fontSize: 12.5, fontWeight: 700, marginBottom: 12 }}>{banner}</div>
+        )}
         <h3 style={{ margin: "0 0 14px", fontSize: 15, textTransform: "capitalize" }}>{show} — {listFor().length}</h3>
         {loading ? <div style={{ padding: 16 }}><SkeletonList rows={11} fill /></div> :
           listFor().length === 0 ? <div style={{ color: "var(--muted)", padding: 20, textAlign: "center" }}>No records.</div> :
@@ -203,25 +208,38 @@ export default function CheckinPage() {
                     }
                     /* Unlock is a Backend-Team (admin) action only — individual logins don't get it */
                     if (!isPanelAdmin()) return null;
+                    const used = unlockCount.get(nlc) || 0;
+                    /* limit reached for a non-owner → no browser popup, a clear
+                       in-row label instead (owner is never capped) */
+                    if (!isOwner && used >= 2) {
+                      return (
+                        <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0, textAlign: "right" }}>
+                          <span style={{ fontWeight: 800, fontSize: 11, padding: "5px 10px", borderRadius: 8, background: "#fef2f2", color: "#dc2626" }}>🔒 Limit reached</span>
+                          <span style={{ fontWeight: 700, fontSize: 10, color: "#dc2626", marginTop: 3 }}>already used 2/2 this month</span>
+                        </span>
+                      );
+                    }
                     return (
-                      <button
-                        onClick={async (e) => {
-                          /* monthly cap: 2 per person, owner exempt */
-                          if (!isOwner && (unlockCount.get(nlc) || 0) >= 2) {
-                            alert(`${r.name} has already been unlocked 2 times this month.\nThe limit is 2 per person per month — only the owner can unlock beyond that.`);
-                            return;
-                          }
-                          const btn = e.currentTarget; btn.disabled = true; btn.textContent = "…";
-                          try {
-                            await api.attUnlock(r.name, date);
-                            setUnlocked((m) => new Map(m).set(nlc, auth.user?.name || "Admin"));
-                            setUnlockCount((m) => new Map(m).set(nlc, (m.get(nlc) || 0) + 1));
-                          } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = "Unlock"; }
-                        }}
-                        title={isOwner ? "Owner — unlimited unlocks" : `Unlock (${unlockCount.get(nlc) || 0}/2 used this month)`}
-                        style={{ border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11, padding: "5px 10px", borderRadius: 8, background: "#e8f0ff", color: "#2563eb", flexShrink: 0 }}>
-                        Unlock
-                      </button>
+                      <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0 }}>
+                        <button
+                          onClick={async (e) => {
+                            const btn = e.currentTarget; btn.disabled = true; btn.textContent = "…";
+                            try {
+                              await api.attUnlock(r.name, date);
+                              setUnlocked((m) => new Map(m).set(nlc, auth.user?.name || "Admin"));
+                              setUnlockCount((m) => new Map(m).set(nlc, (m.get(nlc) || 0) + 1));
+                            } catch (err) { setBanner(err.message || "Could not unlock."); btn.disabled = false; btn.textContent = "Unlock"; }
+                          }}
+                          title={isOwner ? "Owner — unlimited unlocks" : `Unlock (${used}/2 used this month)`}
+                          style={{ border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11, padding: "5px 10px", borderRadius: 8, background: "#e8f0ff", color: "#2563eb" }}>
+                          Unlock
+                        </button>
+                        {used > 0 && (
+                          <span style={{ fontWeight: 700, fontSize: 10, color: isOwner ? "var(--muted)" : "#d97706", marginTop: 3 }}>
+                            {isOwner ? `${used} used this month` : `${used}/2 used this month`}
+                          </span>
+                        )}
+                      </span>
                     );
                   })()}
                 </div>
