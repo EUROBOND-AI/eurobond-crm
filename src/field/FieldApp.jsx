@@ -814,38 +814,41 @@ function FieldLogin({ onLogin }) {
 
   return (
     <div className="phone-body" style={{ position: "relative", minHeight: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(165deg,#1f57c8 0%,#2463D8 55%,#3576ea 100%)", overflow: "hidden" }}>
-      {/* orange 3D organic blobs — one top-left, one bottom-right (like the photo).
-          radial gradient = rounded 3D body, drop-shadow = lift, white ellipse = gloss */}
-      <svg viewBox="0 0 200 200" style={{ position: "absolute", top: -78, left: -66, width: 285, height: 285, zIndex: 0 }}>
+      {/* abstract organic FLUID coral blobs flowing from the top-right and
+          bottom-left corners (matching the reference). Each corner has a deeper
+          coral base layer + a bright #FF705E fluid layer + a gloss highlight. */}
+      <svg viewBox="0 0 300 360" style={{ position: "absolute", top: 0, right: 0, width: 270, height: 322, zIndex: 0 }}>
         <defs>
-          <radialGradient id="ebBlobA" cx="35%" cy="28%" r="78%">
-            <stop offset="0%" stopColor="#ff9c8f" />
+          <radialGradient id="ebBlobA" cx="62%" cy="22%" r="85%">
+            <stop offset="0%" stopColor="#ff9c87" />
             <stop offset="55%" stopColor="#FF705E" />
             <stop offset="100%" stopColor="#ec4b38" />
           </radialGradient>
           <filter id="ebBlobShA" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="12" stdDeviation="13" floodColor="#1a1f55" floodOpacity="0.28" />
+            <feDropShadow dx="-6" dy="10" stdDeviation="12" floodColor="#6a1405" floodOpacity="0.30" />
           </filter>
         </defs>
-        <path filter="url(#ebBlobShA)" fill="url(#ebBlobA)" d="M44,-61C57,-52,67,-39,71,-24C75,-9,73,8,66,22C59,36,47,47,33,55C18,62,0,66,-18,63C-36,60,-55,50,-65,34C-75,18,-77,-4,-70,-22C-63,-40,-48,-54,-32,-62C-15,-70,3,-72,20,-71C37,-70,31,-70,44,-61Z" transform="translate(100 100)" />
-        <ellipse cx="74" cy="66" rx="30" ry="17" fill="#fff" opacity="0.22" transform="rotate(-24 74 66)" />
+        <path filter="url(#ebBlobShA)" fill="#e0441f" opacity="0.92" d="M70,0 C120,0 120,52 175,58 C240,64 275,18 300,8 L300,268 C262,272 250,222 228,196 C196,158 206,120 168,100 C126,78 108,44 86,0 Z" />
+        <path fill="url(#ebBlobA)" d="M110,0 C150,0 158,44 202,48 C252,52 280,14 300,4 L300,232 C270,236 254,196 234,174 C204,142 214,108 178,92 C140,74 130,40 110,0 Z" />
+        <ellipse cx="205" cy="55" rx="40" ry="22" fill="#fff" opacity="0.20" transform="rotate(-18 205 55)" />
       </svg>
-      <svg viewBox="0 0 200 200" style={{ position: "absolute", bottom: -88, right: -76, width: 320, height: 320, zIndex: 0 }}>
+      <svg viewBox="0 0 300 360" style={{ position: "absolute", bottom: 0, left: 0, width: 270, height: 322, zIndex: 0 }}>
         <defs>
-          <radialGradient id="ebBlobB" cx="36%" cy="30%" r="78%">
-            <stop offset="0%" stopColor="#ff9280" />
+          <radialGradient id="ebBlobB" cx="62%" cy="22%" r="85%">
+            <stop offset="0%" stopColor="#ff9c87" />
             <stop offset="55%" stopColor="#FF705E" />
             <stop offset="100%" stopColor="#e5472f" />
           </radialGradient>
           <filter id="ebBlobShB" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="12" stdDeviation="14" floodColor="#1a1f55" floodOpacity="0.26" />
+            <feDropShadow dx="6" dy="-10" stdDeviation="12" floodColor="#6a1405" floodOpacity="0.28" />
           </filter>
         </defs>
-        <path filter="url(#ebBlobShB)" fill="url(#ebBlobB)" d="M41,-58C53,-50,62,-37,67,-23C72,-8,73,9,67,24C61,38,48,49,33,57C17,65,-1,69,-19,65C-37,61,-55,49,-64,33C-73,16,-73,-5,-66,-23C-59,-41,-45,-55,-29,-63C-13,-70,5,-70,41,-58Z" transform="translate(100 100)" />
-        <ellipse cx="72" cy="64" rx="34" ry="19" fill="#fff" opacity="0.20" transform="rotate(-24 72 64)" />
+        <g transform="rotate(180 150 180)">
+          <path filter="url(#ebBlobShB)" fill="#d83f1e" opacity="0.92" d="M70,0 C120,0 120,52 175,58 C240,64 275,18 300,8 L300,268 C262,272 250,222 228,196 C196,158 206,120 168,100 C126,78 108,44 86,0 Z" />
+          <path fill="url(#ebBlobB)" d="M110,0 C150,0 158,44 202,48 C252,52 280,14 300,4 L300,232 C270,236 254,196 234,174 C204,142 214,108 178,92 C140,74 130,40 110,0 Z" />
+          <ellipse cx="205" cy="55" rx="40" ry="22" fill="#fff" opacity="0.18" transform="rotate(-18 205 55)" />
+        </g>
       </svg>
-      {/* soft light sheen on the blue */}
-      <div style={{ position: "absolute", top: "-18%", left: "-10%", width: "70%", height: "60%", background: "radial-gradient(ellipse at center, rgba(255,255,255,.18), rgba(255,255,255,0) 62%)", zIndex: 0 }} />
 
       <div style={{ position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "28px 26px", overflowY: "auto" }}>
         <div style={{ width: "100%", maxWidth: 360 }}>
