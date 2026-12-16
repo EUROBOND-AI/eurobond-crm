@@ -3559,14 +3559,7 @@ function FieldProjectList() {
               {(r.followups || []).length > 0 && <span style={{ marginLeft: 6, color: "var(--accent)", fontWeight: 700 }}>· {(r.followups || []).length} entries</span>}
             </div>
             <div style={{ display: "flex", gap: 7, marginTop: 10, flexWrap: "wrap" }}>
-              <button onClick={async () => {
-                /* open View with the FULL record (the list row is text-only — the
-                   photos/attachments load now, so show a spinner meanwhile). */
-                setOpening(true);
-                try { const d = await api.get("projectProjection", r._id); setViewRec({ _id: d.record.id, ...d.record.data }); }
-                catch { setViewRec(r); }
-                finally { setOpening(false); }
-              }} style={pBtn("#3949ab")}>👁 View</button>
+              <button onClick={() => setViewRec(r)} style={pBtn("#3949ab")}>👁 View</button>
               <button onClick={async () => {
                 /* open the edit with the FULL record — the list row can have its
                    contacts/products trimmed (heavy rows), and editing from that
@@ -3602,8 +3595,21 @@ function FieldProjectList() {
 }
 function pBtn(bg) { return { flex: "1 1 auto", background: bg, color: "#fff", border: "none", borderRadius: 8, padding: "8px 0", fontWeight: 700, fontSize: 12, cursor: "pointer", minWidth: 70 }; }
 
-function ProjectView({ rec, onClose, mod = "projectProjection" }) {
+function ProjectView({ rec: initial, onClose, mod = "projectProjection" }) {
   const nav = useNavigate();
+  /* open INSTANTLY from the text row we already have, then pull the full record
+     (photos, contacts, products, history) in the background and fill it in —
+     the popup never blocks on the network */
+  const [rec, setRec] = useState(initial);
+  const [enriching, setEnriching] = useState(true);
+  useEffect(() => {
+    let live = true;
+    api.get(mod, initial._id)
+      .then((d) => { if (live && d && d.record) setRec({ _id: d.record.id, ...d.record.data }); })
+      .catch(() => {})
+      .finally(() => { if (live) setEnriching(false); });
+    return () => { live = false; };
+  }, [initial._id]);
   const fups = rec.followups || [];
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(10,16,40,.55)", zIndex: 9999, display: "grid", placeItems: "center", padding: 16 }} onClick={onClose}>
@@ -3635,7 +3641,14 @@ function ProjectView({ rec, onClose, mod = "projectProjection" }) {
           const atts = [rec.photo, rec.doc, ...(Array.isArray(rec.photos) ? rec.photos : []), ...(Array.isArray(rec.attachments) ? rec.attachments : [])]
             .filter(Boolean).filter((u) => String(u) !== "__heavy__")
             .filter((u, i, a) => a.indexOf(u) === i);
-          if (!atts.length) return null;
+          if (!atts.length) return enriching ? (
+            <>
+              <div style={{ fontWeight: 800, fontSize: 12.5, margin: "12px 0 6px", color: "var(--navy)" }}>Attachments</div>
+              <div style={{ display: "flex", gap: 6 }}>
+                {[0, 1, 2].map((i) => <div key={i} className="eb-skel" style={{ width: 58, height: 58 }} />)}
+              </div>
+            </>
+          ) : null;
           return (
             <>
               <div style={{ fontWeight: 800, fontSize: 12.5, margin: "12px 0 6px", color: "var(--navy)" }}>Attachments ({atts.length})</div>
