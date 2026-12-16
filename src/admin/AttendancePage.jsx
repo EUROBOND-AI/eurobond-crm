@@ -897,9 +897,15 @@ export default function AttendancePage() {
                   </div>
                 ))}
                 <div style={{ fontWeight: 800, fontSize: 12.5, color: "var(--muted)", margin: "14px 0 8px" }}>Timeline ({timelinePoints.length} stops · {allPoints.length} points recorded)</div>
-                {!addrReady ? (
-                  <div className="eb-loading"><div className="eb-spin" />Loading timeline and addresses…</div>
-                ) : (() => {
+                {/* The timeline shows INSTANTLY now — no full-screen wait. Each
+                   stop shows its server address (or a placeholder) at once, and
+                   the finer address fills in underneath without blocking. */}
+                {!addrReady && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11.5, fontWeight: 700, color: "var(--muted)", background: "#eef2ff", borderRadius: 8, padding: "6px 10px", marginBottom: 8 }}>
+                    <div className="eb-spin" style={{ width: 13, height: 13 }} /> Addresses updating in background…
+                  </div>
+                )}
+                {(() => {
                   return timelinePoints.slice(0, 150).map((p, i) => {
                   const cum = cumKmUpTo(routePoints, p);
                   const running = String(viewSess.status || "").toUpperCase() === "RUNNING" || !viewSess.end_time;
