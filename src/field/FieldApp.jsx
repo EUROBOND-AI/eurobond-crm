@@ -3417,22 +3417,18 @@ function FieldProjectList() {
 
   /* only this person's projects, and only what is needed for the list — a
      smaller answer comes back noticeably quicker on mobile data */
-  const load = () => {
-    setRows(null);
-    /* this person's own projects — a fast, indexed created_by lookup. Imported
-       projects are OWNED by the person (the importer sets _ownerCode), so they
-       show here too, without the slow JSON scan that `involved` needs. */
-    /* slim: the list needs only names + status + counts, not the base64 photos,
-       contacts, items and follow-up trail — sending those made Project
-       Projection the slow screen. View/Edit re-fetch the full record. */
-    /* Two separate calls so the screen is never held back. My own projects (a
-       fast created_by lookup) paint FIRST; the projects forwarded to me (a
-       narrow server scan) arrive a moment later and merge in — the list no
-       longer waits on both before showing anything.
+  const PP_CACHE = "pp_cache_" + (CU().name || "me");
+  /* CACHE-FIRST load. The slim payload is small, but the SERVER takes time to
+     build it (it reads each project's full row). So we paint the last known list
+     instantly from the device and refresh underneath — the screen opens as fast
+     as Customers no matter how many projects there are, and never blanks to a
+     skeleton once there's a cache.
 
-       Forward is a HANDOVER: once a project is forwarded, `forwardedTo` names
-       who holds it now. So it LEAVES the sender's list (filtered out below) and
-       appears in the holder's list, carrying all its remarks & history. */
+     Two calls: my own projects (fast created_by lookup) paint first; projects
+     forwarded TO me (a narrow scan) merge in a moment later. Forward is a
+     HANDOVER — a forwarded project leaves the sender's list and shows in the
+     holder's, with all its remarks & history. View/Edit re-fetch the full row. */
+  const load = () => {
     const me = CU().name;
     const mineP = api.list("projectProjection", true, { slim: true })
       .then((d) => {
@@ -3440,9 +3436,9 @@ function FieldProjectList() {
           .map((r) => ({ _id: r.id, ...r.data }))
           .filter((r) => !(Array.isArray(r.forwardedTo) && r.forwardedTo.length && !r.forwardedTo.includes(me)));
         setRows(mine);
+        try { localStorage.setItem(PP_CACHE, JSON.stringify(mine)); } catch {}
       })
-      .catch(() => setRows([]));
-    /* forwarded-to-me, merged in when it lands (does not block the paint) */
+      .catch(() => setRows((cur) => cur || []));
     api.list("projectProjection", false, { forwarded: true, slim: true })
       .then((d) => {
         const fwd = (d.records || []).map((r) => ({ _id: r.id, ...r.data, _forwarded: true }));
@@ -3451,13 +3447,17 @@ function FieldProjectList() {
           const byId = {};
           (cur || []).forEach((r) => { byId[r._id] = r; });
           fwd.forEach((r) => { if (!byId[r._id]) byId[r._id] = r; });
-          return Object.values(byId);
+          const merged = Object.values(byId);
+          try { localStorage.setItem(PP_CACHE, JSON.stringify(merged)); } catch {}
+          return merged;
         });
       })
       .catch(() => {});
     return mineP;
   };
   useEffect(() => {
+    /* instant paint from cache, then refresh */
+    try { const c = JSON.parse(localStorage.getItem(PP_CACHE) || "null"); if (Array.isArray(c) && c.length) setRows(c); } catch {}
     load();
     const again = () => load();
     window.addEventListener("eb-app-resumed", again);
