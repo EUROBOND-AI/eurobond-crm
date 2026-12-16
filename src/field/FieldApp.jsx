@@ -3430,7 +3430,9 @@ function FieldProjectList() {
      holder's, with all its remarks & history. View/Edit re-fetch the full row. */
   const load = () => {
     const me = CU().name;
-    const mineP = api.list("projectProjection", true, { slim: true })
+    /* listAll pages through EVERY project (not a single capped request), so the
+       whole list loads however many there are */
+    const mineP = api.listAll("projectProjection", true, { slim: true })
       .then((d) => {
         const mine = (d.records || [])
           .map((r) => ({ _id: r.id, ...r.data }))
@@ -3439,7 +3441,7 @@ function FieldProjectList() {
         try { localStorage.setItem(PP_CACHE, JSON.stringify(mine)); } catch {}
       })
       .catch(() => setRows((cur) => cur || []));
-    api.list("projectProjection", false, { forwarded: true, slim: true })
+    api.list("projectProjection", false, { forwarded: true, slim: true, limit: 1000 })
       .then((d) => {
         const fwd = (d.records || []).map((r) => ({ _id: r.id, ...r.data, _forwarded: true }));
         if (!fwd.length) return;
