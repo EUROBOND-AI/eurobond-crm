@@ -6063,9 +6063,22 @@ function FieldSpecThreadList({ mod }) {
      named this person — the whole company's records, with every message inside
      them, downloaded to show three. That is what made this screen slow to open,
      and other people's records had no business being on the phone at all. */
-  const load = () => api.list(mod, false, { involved: true }).then((d) => {
-    setRows((d.records || []).map((r) => ({ _id: r.id, ...r.data })));
-  }).catch(() => setRows([]));
+  /* a HOD / Sub HOD sees the whole TEAM's tasks here, not only their own — the
+     team set comes from the server (created by OR assigned to a team member) and
+     is merged with this person's own involved rows */
+  const isHodUser = /hod/i.test(`${CU().role || ""} ${CU().designation || ""}`);
+  const load = () => {
+    const mine = api.list(mod, false, { involved: true }).then((d) => d.records || []).catch(() => []);
+    if (mod === "task" && isHodUser) {
+      const team = api.list("task", false, { team: true }).then((d) => d.records || []).catch(() => []);
+      return Promise.all([mine, team]).then(([a, b]) => {
+        const byId = {};
+        [...a, ...b].forEach((r) => { byId[r.id] = { _id: r.id, ...r.data }; });
+        setRows(Object.values(byId));
+      }).catch(() => setRows([]));
+    }
+    return mine.then((recs) => setRows(recs.map((r) => ({ _id: r.id, ...r.data })))).catch(() => setRows([]));
+  };
   useEffect(() => { load(); }, [mod]);
   useAppRefresh(load);
 
