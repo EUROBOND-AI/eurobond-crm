@@ -283,6 +283,9 @@ export const api = {
     }
     return { records: all, total };
   },
+  /* one-shot text-only list (base64 photos never leave the DB) — used by the
+     phone's Project Projection screen so it opens instantly like Customers */
+  slimAll: (module) => req(`/records.php?action=slimall&module=${module}`, { timeout: 60000 }),
   get: (module, id) => req(`/records.php?module=${module}&id=${id}`),
   create: (module, data) => req(`/records.php?module=${module}`, { method: "POST", body: { data: stampSender(module, data) } }),
   update: (module, id, data) => req(`/records.php?module=${module}&id=${id}&action=update`, { method: "POST", body: { data } }),

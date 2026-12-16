@@ -3503,33 +3503,17 @@ function FieldProjectList() {
      HANDOVER — a forwarded project leaves the sender's list and shows in the
      holder's, with all its remarks & history. View/Edit re-fetch the full row. */
   const load = () => {
-    const me = CU().name;
-    /* listAll pages through EVERY project (not a single capped request), so the
-       whole list loads however many there are */
-    const mineP = api.listAll("projectProjection", true, { slim: true })
+    /* ONE call: the server pulls just the text columns straight out of MySQL
+       (photos/attachments never travel), so every project — mine + the ones
+       forwarded to me — comes back in a single response, instantly, no paging.
+       Photos are loaded only when a project is opened (View/Edit → api.get). */
+    return api.slimAll("projectProjection")
       .then((d) => {
-        const mine = (d.records || [])
-          .map((r) => ({ _id: r.id, ...r.data }))
-          .filter((r) => !(Array.isArray(r.forwardedTo) && r.forwardedTo.length && !r.forwardedTo.includes(me)));
-        setRows(mine);
-        try { localStorage.setItem(PP_CACHE, JSON.stringify(mine)); } catch {}
+        const all = (d.records || []).map((r) => ({ _id: r.id, ...r.data }));
+        setRows(all);
+        try { localStorage.setItem(PP_CACHE, JSON.stringify(all)); } catch {}
       })
       .catch(() => setRows((cur) => cur || []));
-    api.list("projectProjection", false, { forwarded: true, slim: true, limit: 1000 })
-      .then((d) => {
-        const fwd = (d.records || []).map((r) => ({ _id: r.id, ...r.data, _forwarded: true }));
-        if (!fwd.length) return;
-        setRows((cur) => {
-          const byId = {};
-          (cur || []).forEach((r) => { byId[r._id] = r; });
-          fwd.forEach((r) => { if (!byId[r._id]) byId[r._id] = r; });
-          const merged = Object.values(byId);
-          try { localStorage.setItem(PP_CACHE, JSON.stringify(merged)); } catch {}
-          return merged;
-        });
-      })
-      .catch(() => {});
-    return mineP;
   };
   useEffect(() => {
     /* instant paint from cache, then refresh */
