@@ -312,7 +312,7 @@ function phoneNotify(title, body, extra = {}) {
         if (extra.notifId) markRead(extra.notifId);
         window.location.hash = "";
         let link = extra.link || "/app/notifications";
-        if (link.includes("expense")) link = "/app/expense";
+        if (link.includes("expense")) link = link.includes("/expense/format/") ? link : "/app/expense";
         else if (link.includes("enquiry")) link = "/app/m/enquiry";
         else if (link.includes("followup")) link = "/app/followup";
         /* the approval screen before the plain list — see the note in the
@@ -341,7 +341,7 @@ function useNotifTapHandler() {
         /* this is the field APP — open the matching IN-APP screen, never the admin panel */
         let link = ex.link || "/app/notifications";
         /* map admin dashboard links to the app's own screens */
-        if (link.includes("expense")) link = "/app/expense";
+        if (link.includes("expense")) link = link.includes("/expense/format/") ? link : "/app/expense";
         else if (link.includes("enquiry")) link = "/app/m/enquiry";
         else if (link.includes("followup")) link = "/app/followup";
         /* the approval screen before the plain list — see the note in the
@@ -998,7 +998,7 @@ async function registerPush() {
       try {
         const d = (ev && ev.notification && ev.notification.data) || {};
         let link = d.link || "/app/notifications";
-        if (link.includes("expense")) link = "/app/expense";
+        if (link.includes("expense")) link = link.includes("/expense/format/") ? link : "/app/expense";
         else if (link.includes("enquiry")) link = "/app/m/enquiry";
         else if (link.includes("followup")) link = "/app/followup";
         /* the approval screen before the plain list — see the note in the
@@ -6746,7 +6746,7 @@ function FieldNotifications() {
 
     /* never open the admin panel from the field app — map admin links to app screens */
     let link = raw;
-    if (link.includes("expense")) link = "/app/expense";
+    if (link.includes("expense")) link = link.includes("/expense/format/") ? link : "/app/expense";
     else if (link.includes("enquiry")) link = "/app/m/enquiry";
     else if (link.includes("followup")) link = "/app/followup";
     /* The approval screen is matched before the plain leave list.

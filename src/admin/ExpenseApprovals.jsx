@@ -91,6 +91,21 @@ export default function ExpenseApprovals() {
   const saveSeriesMaster = (m) => api.settingsSave("sap_series", JSON.stringify(m), "SAP numbering Series per depot (yearly)");
 
   const userOf = (r) => users.find((u) => u.name === (r.user || r.createdBy || r._by)) || {};
+  /* working-days left (Sundays NOT counted) to the 15-day submit→SAP window */
+  const submitDaysLeft = (r) => {
+    if (!r.submittedAt || r.sapDocEntry) return null;
+    const s = String(r.submittedAt);
+    let from = null;
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) from = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    else { const d = new Date(s); if (!isNaN(d.getTime())) from = d; }
+    if (!from) return null;
+    from.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let elapsed = 0; const cur = new Date(from);
+    while (cur < today) { cur.setDate(cur.getDate() + 1); if (cur.getDay() !== 0) elapsed++; }
+    return 15 - elapsed;
+  };
   const togglePick = (id) => setPicked((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   /* Approved -> Coordination To Accounts */
@@ -330,8 +345,16 @@ export default function ExpenseApprovals() {
           <div style={{ background: "#fff", borderRadius: 16, padding: 28, maxWidth: 380, width: "100%", boxShadow: "0 24px 60px rgba(0,0,0,.3)", textAlign: "center" }}>
             <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>Generating invoices…</div>
             <div style={{ fontSize: 30, fontWeight: 800, color: "#0a6ed1", margin: "6px 0" }}>{sapProg.done} / {sapProg.total}</div>
-            <div style={{ background: "#eef1f8", borderRadius: 999, height: 10, overflow: "hidden", margin: "12px 0 6px" }}>
-              <div style={{ width: `${Math.round((sapProg.done / Math.max(1, sapProg.total)) * 100)}%`, height: 10, background: "linear-gradient(90deg,#0a6ed1,#3aa0ff)", borderRadius: 999, transition: "width .25s" }} />
+            <style>{`@keyframes ebIndet { 0%{left:-45%} 100%{left:100%} }`}</style>
+            <div style={{ background: "#eef1f8", borderRadius: 999, height: 10, overflow: "hidden", margin: "12px 0 6px", position: "relative" }}>
+              {sapProg.done >= sapProg.total ? (
+                <div style={{ width: "100%", height: 10, background: "#1f9d55", borderRadius: 999 }} />
+              ) : sapProg.total > 1 ? (
+                <div style={{ width: `${Math.round((sapProg.done / sapProg.total) * 100)}%`, height: 10, background: "linear-gradient(90deg,#0a6ed1,#3aa0ff)", borderRadius: 999, transition: "width .25s" }} />
+              ) : (
+                /* single item: an animated moving bar so it never looks stuck at 0 */
+                <div style={{ position: "absolute", top: 0, left: 0, height: 10, width: "45%", background: "linear-gradient(90deg,#0a6ed1,#3aa0ff)", borderRadius: 999, animation: "ebIndet 1.1s ease-in-out infinite" }} />
+              )}
             </div>
             <div style={{ color: "var(--muted)", fontSize: 12 }}>Please wait — don't close this page.</div>
           </div>
@@ -460,7 +483,7 @@ export default function ExpenseApprovals() {
                 )}
                 {["Employee", "Emp Code", "Period", "Entries", "Amount", "Submitted", "Status"].filter(colVisible)
                   .concat(tab === "Uploaders" ? ["Depot", "Ref No", "SAP"] : [])
-                  .concat(["Action"]).map((h) => <th key={h} style={{ padding: "11px 14px", fontWeight: 800, fontSize: 12, color: "#4a5578" }}>{h}</th>)}
+                  .concat(["Action"]).concat(["Submitted", "Approved", "Coordination To Accounts"].includes(tab) ? ["Submit Time"] : []).map((h) => <th key={h} style={{ padding: "11px 14px", fontWeight: 800, fontSize: 12, color: "#4a5578" }}>{h}</th>)}
               </tr></thead>
               <tbody>
                 {pager.slice.map((r) => (
@@ -524,6 +547,13 @@ export default function ExpenseApprovals() {
                           }}>Delete</button>
                       )}
                     </td>
+                    {["Submitted", "Approved", "Coordination To Accounts"].includes(tab) && (() => {
+                      const left = submitDaysLeft(r);
+                      if (left == null) return <td style={{ padding: "10px 14px", color: "var(--muted)" }}>—</td>;
+                      const txt = left < 0 ? `Overdue ${-left}d` : left === 0 ? "Due today" : `${left} day${left === 1 ? "" : "s"} left`;
+                      const col = left < 0 ? "#c0392b" : left <= 2 ? "#e0574a" : left <= 5 ? "#d98324" : "#0f7a44";
+                      return <td style={{ padding: "10px 14px", fontWeight: 800, color: col }}>{txt}</td>;
+                    })()}
                   </tr>
                 ))}
               </tbody>
