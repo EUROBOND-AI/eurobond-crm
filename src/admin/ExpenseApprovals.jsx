@@ -5,7 +5,7 @@ import { PageHead, StatCard, ToolButtons } from "../components/ui.jsx";
 import { api, auth } from "../lib/api.js";
 import { buildExpensePdf } from "../lib/expensePdf.js";
 import { scopeRows, visibleUsers } from "../lib/scope.js";
-import { HEADER_COLS, LINE_COLS, NUMATCARD_START, depoKey, headerRow, lineRows, downloadSheet, LOCATION, FIXED } from "../lib/sapExport.js";
+import { HEADER_COLS, LINE_COLS, NUMATCARD_START, depoKey, headerRow, lineRows, downloadSheet, LOCATION, FIXED, SERIES, setSeriesOverride } from "../lib/sapExport.js";
 import { usePager, Pager } from "../components/Pager.jsx";
 import { canDelete } from "../lib/perms.js";
 import { isPanelAdmin } from "../lib/scope.js";
@@ -48,6 +48,8 @@ export default function ExpenseApprovals() {
   const [areaState, setAreaState] = useState({});
   const [refMaster, setRefMaster] = useState(null);   // { depo: lastUsed }
   const [refOpen, setRefOpen] = useState(false);
+  const [seriesMaster, setSeriesMaster] = useState(null);  // { depo: series } — admin editable (yearly)
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const [working, setWorking] = useState(false);
 
   /* area name -> state, for the cost centre of each line */
@@ -71,6 +73,22 @@ export default function ExpenseApprovals() {
   };
   useEffect(() => { loadRefMaster(); }, []);
   const saveRefMaster = (m) => api.settingsSave("sap_numatcard", JSON.stringify(m), "SAP Customer ref number (last used per depot)");
+
+  /* per-depot SAP numbering Series (changes once a year) — admin editable; the
+     saved map overrides the built-in defaults for every header built after. */
+  const loadSeriesMaster = async () => {
+    try {
+      const d = await api.settingsList();
+      const row = (d.settings || []).find((x) => x.skey === "sap_series");
+      const saved = row ? JSON.parse(row.svalue || "{}") : {};
+      const m = { ...SERIES, ...saved };
+      setSeriesMaster(m);
+      setSeriesOverride(m);
+      return m;
+    } catch { setSeriesMaster({ ...SERIES }); setSeriesOverride({ ...SERIES }); return { ...SERIES }; }
+  };
+  useEffect(() => { loadSeriesMaster(); }, []);
+  const saveSeriesMaster = (m) => api.settingsSave("sap_series", JSON.stringify(m), "SAP numbering Series per depot (yearly)");
 
   const userOf = (r) => users.find((u) => u.name === (r.user || r.createdBy || r._by)) || {};
   const togglePick = (id) => setPicked((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -419,6 +437,7 @@ export default function ExpenseApprovals() {
                 ⇪ SAP (selected)
               </button>
               <button className="btn btn-ghost" onClick={() => setRefOpen(true)}>Customer Ref No. master</button>
+              <button className="btn btn-ghost" onClick={() => setSeriesOpen(true)}>Series master</button>
             </>
           )}
           {working && <span style={{ fontSize: 12.5, color: "var(--muted)" }}>Working…</span>}
@@ -554,6 +573,32 @@ export default function ExpenseApprovals() {
               <button className="btn" style={{ flex: 1 }} onClick={() => { setRefOpen(false); loadRefMaster(); }}>Cancel</button>
               <button className="btn btn-primary" style={{ flex: 1 }} onClick={async () => {
                 try { await saveRefMaster(refMaster); setRefOpen(false); } catch (e) { alert(e.message); }
+              }}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {seriesOpen && seriesMaster && (
+        <div className="modal-mask" onClick={() => setSeriesOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h3 style={{ marginTop: 0 }}>SAP numbering Series — per depot</h3>
+            <p style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 0 }}>
+              The series each depot's invoices use. These change once a year — update them here when SAP changes them, no code needed.
+            </p>
+            <div style={{ maxHeight: 360, overflowY: "auto", display: "grid", gridTemplateColumns: "1fr 110px", gap: 6, alignItems: "center" }}>
+              {Object.keys(seriesMaster).sort().map((k) => (
+                <div key={k} style={{ display: "contents" }}>
+                  <span style={{ fontSize: 13, textTransform: "capitalize" }}>{k === "ho" ? "HO" : k}</span>
+                  <input type="number" value={seriesMaster[k]} onChange={(e) => setSeriesMaster((m) => ({ ...m, [k]: Number(e.target.value) || 0 }))}
+                    style={{ padding: "6px 8px", borderRadius: 8, border: "1px solid var(--line)", fontSize: 13 }} />
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <button className="btn" style={{ flex: 1 }} onClick={() => { setSeriesOpen(false); loadSeriesMaster(); }}>Cancel</button>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={async () => {
+                try { await saveSeriesMaster(seriesMaster); setSeriesOverride(seriesMaster); setSeriesOpen(false); } catch (e) { setBanner(e.message); }
               }}>Save</button>
             </div>
           </div>

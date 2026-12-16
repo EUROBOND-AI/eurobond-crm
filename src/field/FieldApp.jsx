@@ -2587,6 +2587,16 @@ function ExpenseFormatView({ list, reload }) {
 
   const isApproved = ["Approved", "Coordination", "Uploader"].includes(fmt.status);
   const statusColor = isApproved ? "#0f7a44" : fmt.status === "Rejected" ? "#c03636" : fmt.status === "Submitted" ? "#2563eb" : "#c07f00";
+  const approvedTotal = Number(fmt.approvedAmount ?? total) || 0;
+  /* credit date from the SAP invoice date: billed 1–15 → credited by the 20th of
+     the same month; 16–end → by the 5th of next month */
+  const creditDateFrom = (d) => {
+    const dt = new Date(d); if (isNaN(dt.getTime())) return null;
+    return dt.getDate() <= 15 ? new Date(dt.getFullYear(), dt.getMonth(), 20) : new Date(dt.getFullYear(), dt.getMonth() + 1, 5);
+  };
+  const sapDate = fmt.sapPushedAt || "";
+  const creditDate = sapDate ? creditDateFrom(sapDate) : null;
+  const fmtDate = (d) => d ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
 
   return (
     <>
@@ -2629,6 +2639,11 @@ function ExpenseFormatView({ list, reload }) {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontWeight: 700, fontSize: 13 }}>₹{(Number(it.amount) || 0).toLocaleString("en-IN")}</div>
+                {isApproved && (
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: it.rejected ? "#c03636" : "#0f7a44", marginTop: 2 }}>
+                    Appr: ₹{(it.rejected ? 0 : Number(it.approvedAmount ?? it.amount) || 0).toLocaleString("en-IN")}
+                  </div>
+                )}
                 {(editable || it.rejected) && <button onClick={() => setEditItem({ idx: i, ...it })} style={{ marginTop: 4, background: "#eef1ff", color: "#3949ab", border: "none", borderRadius: 6, padding: "3px 8px", fontSize: 10.5, fontWeight: 700, cursor: "pointer" }}>✎ Edit</button>}
               </div>
             </div>
@@ -2637,6 +2652,28 @@ function ExpenseFormatView({ list, reload }) {
             <span>TOTAL</span><span>₹{total.toLocaleString("en-IN")}</span>
           </div>
         </div>
+
+        {/* once approved: approved amount, credit date and the HO disclaimer */}
+        {isApproved && (
+          <div style={{ background: "#f0f7f2", border: "1px solid #cfe8d8", borderRadius: 12, padding: 14, marginTop: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontWeight: 700, fontSize: 13 }}>Approved Amount</span>
+              <span style={{ fontWeight: 800, fontSize: 16, color: "#0f7a44" }}>₹{approvedTotal.toLocaleString("en-IN")}</span>
+            </div>
+            {creditDate ? (
+              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8 }}>
+                Your amount will be credited by <span style={{ color: "#0f7a44" }}>{fmtDate(creditDate)}</span>.
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 8 }}>
+                Your credit date will be shown once the invoice is generated in SAP.
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: "#7a5b00", background: "#fff7e6", border: "1px solid #ffe2a8", borderRadius: 8, padding: "9px 11px", marginTop: 10, lineHeight: 1.55 }}>
+              ⚠️ Please check your approved amount above. If anything is wrong, contact <b>HO within 12 hours</b> — otherwise the payment will be processed as shown{creditDate ? `, and your amount will reflect by ${fmtDate(creditDate)}` : ""}.
+            </div>
+          </div>
+        )}
 
         {/* actions */}
         <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
@@ -2654,7 +2691,6 @@ function ExpenseFormatView({ list, reload }) {
           {editable && <button className="f-submit" style={{ flex: 1, background: "#0f7a44" }} disabled={busy} onClick={submit}>Submit to Admin</button>}
         </div>
         {fmt.status === "Submitted" && <div style={{ textAlign: "center", color: "var(--muted)", fontSize: 12, marginTop: 10 }}>Submitted — waiting for admin approval.</div>}
-        {fmt.status === "Approved" && <div style={{ textAlign: "center", color: "#0f7a44", fontSize: 12.5, marginTop: 10, fontWeight: 700 }}>✓ Approved{fmt.approvedAmount ? ` · ₹${Number(fmt.approvedAmount).toLocaleString("en-IN")}` : ""}</div>}
       </div>
 
       {editItem && <ExpenseItemEdit item={editItem} onClose={() => setEditItem(null)} onSave={saveEditedItem} onDelete={() => delEditedItem(editItem.idx)} />}

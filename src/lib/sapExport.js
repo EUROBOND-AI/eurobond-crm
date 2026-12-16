@@ -17,6 +17,17 @@ export const SERIES = {
   guwahati: 770,
 };
 
+/* Runtime override for SERIES. The admin edits the per-depot series (they change
+   once a year) in the Invoices tab — saved to the sap_series setting — without a
+   code change. setSeriesOverride() is called with that saved map on load, and
+   seriesFor() returns the override if present, else the default above. */
+let SERIES_OVERRIDE = {};
+export function setSeriesOverride(m) { SERIES_OVERRIDE = (m && typeof m === "object") ? m : {}; }
+export function seriesFor(dk) {
+  const v = SERIES_OVERRIDE[dk];
+  return ((v !== undefined && v !== null && v !== "") ? v : SERIES[dk]) ?? "";
+}
+
 /* depot -> SAP location code */
 export const LOCATION = {
   ahmedabad: 12, ho: 17, hubballi: 8, ranchi: 11, dehradun: 14, zirakpur: 13,
@@ -147,7 +158,7 @@ export function headerRow(r, user, today, refNo) {
   const period = r.periodTo || r.periodFrom || today;
   return [
     "",                                                     // DocNum — Accounts fill this
-    SERIES[dk] ?? "",
+    seriesFor(dk),                                          // per-depot series (admin-editable override)
     FIXED.gstType,
     FIXED.docType,
     FIXED.bplId,
