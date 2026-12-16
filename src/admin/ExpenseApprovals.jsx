@@ -323,7 +323,7 @@ export default function ExpenseApprovals() {
 
       <div style={{ display: "flex", gap: 8, margin: "14px 0" }}>
         {tabs.map((t) => (
-          <button key={t} onClick={() => { setTab(t); setPicked(new Set()); }} className="btn" style={{ background: tab === t ? "#2b6fb8" : undefined, color: tab === t ? "#fff" : undefined, borderColor: tab === t ? "transparent" : undefined }}>{t}</button>
+          <button key={t} onClick={() => { setTab(t); setPicked(new Set()); }} className="btn" style={{ background: tab === t ? "#2b6fb8" : undefined, color: tab === t ? "#fff" : undefined, borderColor: tab === t ? "transparent" : undefined }}>{t === "Uploaders" ? "Invoices" : t}</button>
         ))}
       </div>
 
@@ -395,7 +395,10 @@ export default function ExpenseApprovals() {
                     {tab === "Uploaders" && (
                       <td style={{ padding: "10px 14px", fontSize: 12 }}>
                         {r.sapDocNum || r.sapDocEntry ? (
-                          <span style={{ color: "#0f7a44", fontWeight: 700 }}>✓ In SAP{r.sapDocNum ? ` · ${r.sapDocNum}` : ""}</span>
+                          <span style={{ color: "#0f7a44", fontWeight: 700 }}>
+                            In SAP{r.sapDocNum ? ` · ${r.sapDocNum}` : ""}
+                            {r.sapPushedBy ? <span style={{ display: "block", fontWeight: 600, fontSize: 10.5, color: "var(--muted)" }}>by {r.sapPushedBy}{r.sapPushedAt ? ` · ${new Date(r.sapPushedAt).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}</span> : null}
+                          </span>
                         ) : r.sapError ? (
                           <span style={{ color: "#c0392b", fontWeight: 700 }} title={r.sapError}>✕ {String(r.sapError).slice(0, 40)}</span>
                         ) : (
@@ -422,7 +425,7 @@ export default function ExpenseApprovals() {
                           <button className="btn btn-soft" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => buildExpensePdf(r, true, { adminSummary: true }).catch((e) => alert(e.message))}>PDF</button>
                           <button className="btn" style={{ padding: "5px 10px", fontSize: 12, background: r.sapDocEntry ? "#e7f7ef" : "#0a6ed1", color: r.sapDocEntry ? "#0f7a44" : "#fff", borderColor: "transparent" }}
                             disabled={working || !!r.sapDocEntry} onClick={() => pushSap([r._id])}>
-                            {r.sapDocEntry ? `✓ SAP ${r.sapDocNum || ""}` : "⇪ SAP"}
+                            {r.sapDocEntry ? `In SAP ${r.sapDocNum || ""}` : "⇪ SAP"}
                           </button>
                         </>
                       )}
