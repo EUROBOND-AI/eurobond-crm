@@ -2598,6 +2598,23 @@ function ExpenseFormatView({ list, reload }) {
   const sapDate = fmt.sapPushedAt || "";
   const creditDate = sapDate ? creditDateFrom(sapDate) : null;
   const fmtDate = (d) => d ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
+  /* stage timeline + total completion time */
+  const parseStamp = (s) => { if (!s) return null; const d = new Date(s); return isNaN(d.getTime()) ? null : d; };
+  const fmtStamp = (s) => { const d = parseStamp(s); return d ? d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : String(s || ""); };
+  const totalTimeText = (() => {
+    const a = parseStamp(fmt.submittedAt), b = parseStamp(fmt.sapPushedAt);
+    if (!a || !b || b < a) return "";
+    let ms = b - a;
+    const days = Math.floor(ms / 86400000); ms -= days * 86400000;
+    const hrs = Math.floor(ms / 3600000); ms -= hrs * 3600000;
+    const mins = Math.floor(ms / 60000);
+    const parts = [];
+    if (days) parts.push(days + "d");
+    if (hrs) parts.push(hrs + "h");
+    if (mins && !days) parts.push(mins + "m");
+    return parts.join(" ") || "under a minute";
+  })();
+  const stages = [["Submitted", fmt.submittedAt], ["Approved", fmt.approvedAt], ["Sent to Accounts", fmt.sentToAccountsAt], ["Invoice in SAP", fmt.sapPushedAt]].filter(([, t]) => t);
 
   return (
     <>
@@ -2678,6 +2695,20 @@ function ExpenseFormatView({ list, reload }) {
                 ⚠️ Please check your approved amount above. If anything is wrong, contact <b>HO within 12 hours</b> — otherwise the payment will be processed as shown.
               </div>
             )}
+          </div>
+        )}
+
+        {/* stage timeline + total completion time */}
+        {stages.length > 0 && (
+          <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginTop: 12, boxShadow: "var(--shadow)" }}>
+            <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Timeline</div>
+            {stages.map(([lbl, t]) => (
+              <div key={lbl} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "5px 0", borderBottom: "1px dashed #eef1f8" }}>
+                <span style={{ color: "var(--muted)" }}>{lbl}</span>
+                <span style={{ fontWeight: 700 }}>{fmtStamp(t)}</span>
+              </div>
+            ))}
+            {totalTimeText && <div style={{ marginTop: 8, fontWeight: 800, fontSize: 12.5, color: "#0f7a44" }}>✓ Completed in {totalTimeText}</div>}
           </div>
         )}
 

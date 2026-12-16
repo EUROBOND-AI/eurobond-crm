@@ -665,8 +665,24 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
   /* ---- Power BI style per-column filter + sort on the line items ----
      keyed by the ORIGINAL index (_ix) so reject / approve / edit never point at
      the wrong row once the view is sorted or filtered. Only in view mode. */
-  const EXP_COLS = ["SI No", "Date", "Ex/Out-station", "Origin to Destination", "Description", "KM", "Category", "Amount", "Approved Amount", "Bill"];
+  const EXP_COLS = ["SI No", "Date", "Ex/Out-station", "Origin to Destination", "Description", "KM", "Category", "Amount", "Approved Amount", "Bill", "Approved By"];
   const NUM_COLS = new Set([0, 5, 7, 8]);
+  /* special-approval attachment per entry (bill missing / taken with the head's
+     approval): admin attaches the approval document here */
+  const [apprDocs, setApprDocs] = useState({});
+  const [savingAppr, setSavingAppr] = useState(-1);
+  const uploadAppr = async (i, file) => {
+    if (!file) return;
+    setSavingAppr(i);
+    try {
+      const u = await api.uploadPhoto(file, "expense");
+      const newItems = items.map((it, idx) => (idx === i ? { ...it, specialApprovalDoc: u.url } : it));
+      await api.update("expense", r._id, { ...r, items: newItems });
+      r.items = newItems;
+      setApprDocs((m) => ({ ...m, [i]: u.url }));
+    } catch (e) { setRemark(""); alert(e.message); }
+    setSavingAppr(-1);
+  };
   const [sort, setSort] = useState(null);           // { col, dir }
   const [colFilters, setColFilters] = useState({}); // { col: Set(values) }
   const [pop, setPop] = useState(null);             // open funnel { col, x, y }
@@ -683,6 +699,7 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
       case 7: return String(it.amount ?? "");
       case 8: return String(itemApproved[it._ix] ?? it.approvedAmount ?? it.amount ?? "");
       case 9: return it.photo ? "View" : "—";
+      case 10: return (apprDocs[it._ix] ?? it.specialApprovalDoc) ? "Attached" : "—";
       default: return "";
     }
   };
@@ -878,6 +895,22 @@ function ExpenseReview({ r, ownerState, onClose, onDone }) {
                     const atts = Array.isArray(it.attachments) && it.attachments.length ? it.attachments : (it.photo ? [it.photo] : []);
                     if (!atts.length) return "—";
                     return atts.map((u, k) => <span key={k} onClick={() => openLightbox(u)} style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 700, marginRight: 8 }}>View{atts.length > 1 ? ` ${k + 1}` : ""}</span>);
+                  })()}</td>
+                  {/* Approved By — special-approval attachment (bill missing / head's approval) */}
+                  <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>{(() => {
+                    const doc = apprDocs[i] ?? it.specialApprovalDoc;
+                    return (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        {doc && <span onClick={() => openLightbox(doc)} style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 700 }}>View</span>}
+                        {canDecide && !editing && (
+                          <label style={{ cursor: "pointer", color: "#0a6ed1", fontWeight: 700, fontSize: 11 }}>
+                            {savingAppr === i ? "…" : doc ? "Replace" : "＋ Attach"}
+                            <input type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; uploadAppr(i, f); }} />
+                          </label>
+                        )}
+                        {!doc && !canDecide && "—"}
+                      </span>
+                    );
                   })()}</td>
                   {r.status === "Submitted" && canDecide && !editing && (
                     <td style={{ padding: "8px 10px", textAlign: "center" }}>
