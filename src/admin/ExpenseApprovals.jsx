@@ -29,6 +29,12 @@ export default function ExpenseApprovals() {
   const [hiddenCols, setHiddenCols] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem("exp_hidden_cols") || "[]")); } catch { return new Set(); } });
   const [cfgOpen, setCfgOpen] = useState(false);
   const toggleCol = (c) => setHiddenCols((s) => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); localStorage.setItem("exp_hidden_cols", JSON.stringify([...n])); return n; });
+  /* SAP push: in-app flow (no browser popups) + live progress */
+  const [sapConfirm, setSapConfirm] = useState(null);  // { ids } awaiting confirm
+  const [sapProg, setSapProg] = useState(null);        // { done, total } while pushing
+  const [sapResult, setSapResult] = useState(null);    // { ok, skipped, bad[] } summary
+  const [banner, setBanner] = useState("");            // in-app message (no browser alerts)
+  useEffect(() => { if (banner) { const t = setTimeout(() => setBanner(""), 4000); return () => clearTimeout(t); } }, [banner]);
   const colVisible = (c) => !hiddenCols.has(c);
   const applyShow = () => setApplied({ zone: fZone, person: fPerson, hod: fHod, state: fState });
   /* #7 — a row's person -> their user record, for the Zone match */
@@ -158,25 +164,35 @@ export default function ExpenseApprovals() {
     pdf.save(`Expense-Uploader-Summary-${from || ""}-to-${to || ""}.pdf`);
   };
 
-  /* Create the SAP draft straight from here — the same values as the files. */
-  const pushSap = async (ids) => {
-    if (!ids.length) { alert("Select at least one statement"); return; }
-    if (!window.confirm(`Create ${ids.length} draft(s) in SAP?`)) return;
+  /* Create the SAP invoice straight from here — the same values as the files.
+     In-app confirm → one-at-a-time push with live "x / n" progress → in-app
+     result summary. No browser popups. */
+  const pushSap = (ids) => {
+    if (!ids.length) { setBanner("Select at least one statement."); return; }
+    setSapConfirm({ ids });
+  };
+  const runSap = async () => {
+    const ids = (sapConfirm && sapConfirm.ids) || [];
+    setSapConfirm(null);
+    if (!ids.length) return;
     setWorking(true);
-    try {
-      const r = ids.length === 1 ? await api.sapPush(ids[0]) : await api.sapPushBulk(ids);
-      const res = r.results || [];
-      const ok = res.filter((x) => x.success);
-      const skipped = res.filter((x) => x.skipped);
-      const bad = res.filter((x) => x.error);
-      let msg = `${ok.length} draft(s) created in SAP.`;
-      if (skipped.length) msg += `\n${skipped.length} were already sent.`;
-      if (bad.length) msg += "\n\nNot sent:\n" + bad.map((x) => "• " + x.error).join("\n");
-      alert(msg);
-      load();
-    } catch (e) { alert(e.message); }
+    setSapProg({ done: 0, total: ids.length });
+    const ok = [], skipped = [], bad = [];
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        const r = await api.sapPush(ids[i]);
+        const res = (r.results || [])[0] || {};
+        if (res.success) ok.push(res);
+        else if (res.skipped) skipped.push(res);
+        else bad.push({ id: ids[i], error: res.error || "SAP rejected the document" });
+      } catch (e) { bad.push({ id: ids[i], error: e.message }); }
+      setSapProg({ done: i + 1, total: ids.length });
+    }
+    setSapProg(null);
+    setSapResult({ ok: ok.length, skipped: skipped.length, bad });
     setWorking(false);
     setPicked(new Set());
+    load();
   };
 
   const downloadHeader = async (list2) => {
@@ -272,6 +288,56 @@ export default function ExpenseApprovals() {
 
   return (
     <>
+      {/* in-app message (replaces browser alerts) */}
+      {banner && (
+        <div style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 9000, background: "#1f2a44", color: "#fff", padding: "10px 18px", borderRadius: 10, fontSize: 13, fontWeight: 700, boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>{banner}</div>
+      )}
+
+      {/* SAP: confirm → progress → result, all in-app */}
+      {sapConfirm && (
+        <div onClick={() => setSapConfirm(null)} style={{ position: "fixed", inset: 0, zIndex: 9000, background: "rgba(10,15,30,.45)", display: "grid", placeItems: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, padding: 24, maxWidth: 380, width: "100%", boxShadow: "0 24px 60px rgba(0,0,0,.3)", textAlign: "center" }}>
+            <div style={{ fontSize: 40 }}>⇪</div>
+            <div style={{ fontWeight: 800, fontSize: 17, margin: "8px 0 4px" }}>Create {sapConfirm.ids.length} invoice{sapConfirm.ids.length > 1 ? "s" : ""} in SAP?</div>
+            <div style={{ color: "var(--muted)", fontSize: 13, marginBottom: 20 }}>This posts the selected statement{sapConfirm.ids.length > 1 ? "s" : ""} to SAP Business One.</div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button className="btn" style={{ flex: 1 }} onClick={() => setSapConfirm(null)}>Cancel</button>
+              <button className="btn" style={{ flex: 1, background: "#0a6ed1", color: "#fff", borderColor: "transparent", fontWeight: 800 }} onClick={runSap}>Create</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {sapProg && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 9001, background: "rgba(10,15,30,.55)", display: "grid", placeItems: "center", padding: 20 }}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: 28, maxWidth: 380, width: "100%", boxShadow: "0 24px 60px rgba(0,0,0,.3)", textAlign: "center" }}>
+            <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>Generating invoices…</div>
+            <div style={{ fontSize: 30, fontWeight: 800, color: "#0a6ed1", margin: "6px 0" }}>{sapProg.done} / {sapProg.total}</div>
+            <div style={{ background: "#eef1f8", borderRadius: 999, height: 10, overflow: "hidden", margin: "12px 0 6px" }}>
+              <div style={{ width: `${Math.round((sapProg.done / Math.max(1, sapProg.total)) * 100)}%`, height: 10, background: "linear-gradient(90deg,#0a6ed1,#3aa0ff)", borderRadius: 999, transition: "width .25s" }} />
+            </div>
+            <div style={{ color: "var(--muted)", fontSize: 12 }}>Please wait — don't close this page.</div>
+          </div>
+        </div>
+      )}
+      {sapResult && (
+        <div onClick={() => setSapResult(null)} style={{ position: "fixed", inset: 0, zIndex: 9001, background: "rgba(10,15,30,.45)", display: "grid", placeItems: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, padding: 24, maxWidth: 420, width: "100%", boxShadow: "0 24px 60px rgba(0,0,0,.3)" }}>
+            <div style={{ textAlign: "center", fontSize: 40 }}>{sapResult.bad.length ? "⚠️" : "✅"}</div>
+            <div style={{ fontWeight: 800, fontSize: 17, textAlign: "center", margin: "6px 0 10px" }}>
+              {sapResult.ok} invoice{sapResult.ok === 1 ? "" : "s"} created in SAP
+            </div>
+            {sapResult.skipped > 0 && <div style={{ fontSize: 13, color: "var(--muted)", textAlign: "center", marginBottom: 8 }}>{sapResult.skipped} already in SAP (skipped).</div>}
+            {sapResult.bad.length > 0 && (
+              <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: 12, maxHeight: 220, overflowY: "auto", margin: "8px 0" }}>
+                <div style={{ fontWeight: 800, fontSize: 12.5, color: "#b91c1c", marginBottom: 6 }}>Not sent ({sapResult.bad.length}):</div>
+                {sapResult.bad.map((x, i) => <div key={i} style={{ fontSize: 12, color: "#7f1d1d", marginBottom: 4 }}>• {x.error}</div>)}
+              </div>
+            )}
+            <button className="btn" style={{ width: "100%", marginTop: 10, background: "#0a6ed1", color: "#fff", borderColor: "transparent", fontWeight: 800 }} onClick={() => setSapResult(null)}>Done</button>
+          </div>
+        </div>
+      )}
+
       <PageHead crumb="Dashboards / Expense" title="Expense Approvals" actions={
         <ToolButtons module="Expense"
           onRefresh={load}
