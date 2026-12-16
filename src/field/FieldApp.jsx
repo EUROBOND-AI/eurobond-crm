@@ -2587,6 +2587,7 @@ function ExpenseFormatView({ list, reload }) {
 
   const isApproved = ["Approved", "Coordination", "Uploader"].includes(fmt.status);
   const statusColor = isApproved ? "#0f7a44" : fmt.status === "Rejected" ? "#c03636" : fmt.status === "Submitted" ? "#2563eb" : "#c07f00";
+  const statusLabel = fmt.status === "Uploader" ? "Invoice" : fmt.status;   // show "Invoice", not the internal "Uploader"
   const approvedTotal = Number(fmt.approvedAmount ?? total) || 0;
   /* credit date from the SAP invoice date: billed 1–15 → credited by the 20th of
      the same month; 16–end → by the 5th of next month */
@@ -2615,7 +2616,7 @@ function ExpenseFormatView({ list, reload }) {
             <div style={{ fontWeight: 800, fontSize: 15 }}>₹{total.toLocaleString("en-IN")}</div>
             <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{items.length} entries · {fmt.periodFrom} → {fmt.periodTo}</div>
           </div>
-          <span style={{ fontWeight: 800, color: statusColor, fontSize: 13 }}>{fmt.status}</span>
+          <span style={{ fontWeight: 800, color: statusColor, fontSize: 13 }}>{statusLabel}</span>
         </div>
 
         {fmt.status === "Rejected" && fmt.rejectRemark && (
@@ -2669,9 +2670,14 @@ function ExpenseFormatView({ list, reload }) {
                 Your credit date will be shown once the invoice is generated in SAP.
               </div>
             )}
-            <div style={{ fontSize: 11.5, color: "#7a5b00", background: "#fff7e6", border: "1px solid #ffe2a8", borderRadius: 8, padding: "9px 11px", marginTop: 10, lineHeight: 1.55 }}>
-              ⚠️ Please check your approved amount above. If anything is wrong, contact <b>HO within 12 hours</b> — otherwise the payment will be processed as shown{creditDate ? `, and your amount will reflect by ${fmtDate(creditDate)}` : ""}.
-            </div>
+            {/* the HO 12-hour disclaimer is only for the APPROVED stage (before the
+               invoice is generated); once it's an Invoice with a credit date, it's
+               past the objection window, so it's not shown there */}
+            {!creditDate && (
+              <div style={{ fontSize: 11.5, color: "#7a5b00", background: "#fff7e6", border: "1px solid #ffe2a8", borderRadius: 8, padding: "9px 11px", marginTop: 10, lineHeight: 1.55 }}>
+                ⚠️ Please check your approved amount above. If anything is wrong, contact <b>HO within 12 hours</b> — otherwise the payment will be processed as shown.
+              </div>
+            )}
           </div>
         )}
 
