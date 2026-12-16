@@ -3413,6 +3413,7 @@ function FieldProjectList() {
   const [statRec, setStatRec] = useState(null);
   const [mentionRec, setMentionRec] = useState(null);
   const [fwdRec, setFwdRec] = useState(null);
+  const [opening, setOpening] = useState(false);   // spinner while a project's full record (with photos) loads
   const isSpec = `${CU().role || ""} ${CU().designation || ""}`.toLowerCase().includes("spec");
 
   /* only this person's projects, and only what is needed for the list — a
@@ -3502,17 +3503,18 @@ function FieldProjectList() {
             </div>
             <div style={{ display: "flex", gap: 7, marginTop: 10, flexWrap: "wrap" }}>
               <button onClick={async () => {
-                /* open View with the FULL record. The list row trims heavy
-                   content (several attachments become a "__heavy__" marker) to
-                   stay fast, so showing that row directly left the attachments
-                   blank — the same reason Edit re-fetches below. */
+                /* open View with the FULL record (the list row is text-only — the
+                   photos/attachments load now, so show a spinner meanwhile). */
+                setOpening(true);
                 try { const d = await api.get("projectProjection", r._id); setViewRec({ _id: d.record.id, ...d.record.data }); }
                 catch { setViewRec(r); }
+                finally { setOpening(false); }
               }} style={pBtn("#3949ab")}>👁 View</button>
               <button onClick={async () => {
                 /* open the edit with the FULL record — the list row can have its
                    contacts/products trimmed (heavy rows), and editing from that
                    trimmed copy used to wipe them */
+                setOpening(true);
                 try { const d = await api.get("projectProjection", r._id); PROJ_EDIT.data = { _id: d.record.id, ...d.record.data }; }
                 catch { PROJ_EDIT.data = r; }
                 nav("/app/project/new");
@@ -3530,6 +3532,14 @@ function FieldProjectList() {
       {statRec && <ProjectStatus rec={statRec} onClose={() => setStatRec(null)} onSaved={() => { setStatRec(null); load(); }} />}
       {mentionRec && <ProjectMention rec={mentionRec} isSpec={isSpec} onClose={() => setMentionRec(null)} onSaved={() => { setMentionRec(null); load(); }} />}
       {fwdRec && <ProjectForward rec={fwdRec} onClose={() => setFwdRec(null)} onSaved={() => { setFwdRec(null); load(); }} />}
+      {opening && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 9000, background: "rgba(10,15,30,.35)", display: "grid", placeItems: "center" }}>
+          <div style={{ background: "#fff", borderRadius: 14, padding: "18px 26px", display: "flex", alignItems: "center", gap: 12, boxShadow: "0 12px 40px rgba(0,0,0,.25)" }}>
+            <div className="eb-spin" style={{ width: 24, height: 24, border: "3px solid #e3e8f5", borderTopColor: "var(--navy)", borderRadius: "50%" }} />
+            <span style={{ fontWeight: 700, fontSize: 13.5 }}>Opening project…</span>
+          </div>
+        </div>
+      )}
     </>
   );
 }
